@@ -1,12 +1,14 @@
-# NaN Precision (Geode mod, GD 2.2091, Android 64 and 32-bit)
+# Hairline (Geode mod, GD 2.2091, Android 64 and 32-bit)
 
-**Beta. This version was compiled and tested outside the game only. v0.3 and v0.4 have run inside Geometry Dash; this one has not yet.**
+**Beta. This version was compiled and tested outside the game only. v0.3 to v0.5 have run inside Geometry Dash; this one has not yet.**
+
+Called *NaN Precision* before v0.6. Its id is unchanged, so macros and settings carry over.
 
 ## Use
 Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`). Back up your levels first.
 
-- **Level:** pause > round **NaN** button. *Record*, play (practice mode and deaths are fine), then finish the level or press Stop.
-  The macro is saved by itself. With *Auto send to NaN* on, its frame windows are worked out straight away; off, press Analyse later.
+- **Level:** pause > the round target button. *Record*, play (practice mode and deaths are fine), then finish the level or press Stop.
+  The macro is saved by itself. With *Auto analyse* on, its frame windows are worked out straight away; off, press Analyse later.
 - **Macros page:** Record, Play, Analyse, Edit, Rename, Copy, Import, Export, Delete. Edit moves, adds, flips and deletes single
   inputs, attaches a comment to one, or re-records a section: the macro plays up to it, then hands over to you.
   Runs a macro has played in are test attempts and cannot count as progress.
@@ -14,9 +16,13 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
   If a playback stops matching its recording, you get the exact percent and tick, and whether position, speed, gravity or mode differed.
 - **Help:** hold any button for half a second to read what it does. Every setting has a description as well.
 - **Sounds:** a bell for hard inputs, a buzzer for impossible ones (setting *Sounds*).
+- **MAX** (press the accuracy button until it says *Max*): the furthest search, on a thread of its own at low priority. Quick numbers
+  come first; go on playing or leave the level meanwhile. When it is done a card comes up top left with **Play?** and 20 seconds on
+  the clock. During an attempt the card only shows for a moment and the clock waits until you pause. If you let it run out, the
+  result is still there the next time you open the level, until the game is closed or another MAX analysis is started.
 - **Instant checks** (off by default): every press of the checkpoint button places a checkpoint, with no cooldown.
   The Macros page shows how long they take on your phone.
-- **Editor:** round button > Quick / Precise / Set Goal. Playtest a run or load a macro first; Set Goal needs neither.
+- **Editor:** round button > Quick / Precise / Max / Set Goal. Playtest a run or load a macro first; Set Goal needs neither.
 - Import: `.gdr2`, `.gdr`, `.json`, `.cml` (not tried with a real file), `frame down p2` text. Not `.slc`.
 
 ## What the numbers mean
@@ -28,7 +34,8 @@ continuous time (0-1, 1-2...) for Click Between Frames. On *Auto*, a level whose
 (0-0.5, 0.5-1, 1-1.5, 1.5-2), and one with nothing under nine frames gets rows from 9+ to 50+, each counting up to the next. *Simulate FPS* on the Options page counts how many inputs a frame rate can miss. Screen Hz does not change a window, only how likely a touch is to land in it.
 
 A timing counts as successful if the player survives through the following inputs, which may themselves be re-timed slightly
-(Quick: 1 input by 2 ticks; Precise: 3 inputs by 5 ticks, adjustable). Inputs that can happen anywhere in the search
+(Quick: 1 input by 2 ticks; Precise: 3 inputs by 5 ticks, adjustable; Max: 4 inputs by 6 ticks). Where the recorded run itself ended,
+getting as far as it did is enough. The last input before that end gets no number: nothing shows which timing would have worked. Inputs that can happen anywhere in the search
 range are left out of the precision figure.
 
 ## Known limits
@@ -36,7 +43,11 @@ range are left out of the precision figure.
   Its rules and constants follow published reconstructions of the 2.2091 game code (see `LICENSES.md`): all eight modes, both
   sizes, five speeds, orbs, pads, portals, slopes, dashes, dual, the special blocks, teleport orbs, gravity triggers, force blocks,
   reversed and rotated gameplay, and platformer movement. The numbers are checked by hand
-  arithmetic in `tests/`. They have not been compared with the running game, so a mistake in the rewrite is still possible.
+  arithmetic in `tests/`. A mistake in the rewrite is still possible.
+- Checked against the real game through gdsolver's recorded solutions of RobTop's levels: levels 1 to 18 are cleared here with the very
+  same inputs. Level 19 gets to 94%, 20 (Deadlocked) to 21%, 21 to 54% and 22 to 4%, where the check's own copy of moving, rotating
+  objects and hitbox sizes is incomplete or, in 20, a small difference in a mini ship is not explained yet. Over those runs 25,590
+  working inputs were measured and none was called impossible or unknown (`tools/dev/replay_level.cpp`; level data is not included).
 - Compared step by step with gdsolver's port of the same code in random levels (`tests/compare_gdsolver.cpp`). What still differs: nearly
   all of it spider jumps close to slopes or portals, and rarely a second pad touched in the same step after a large change of height.
 - Spawn triggers (chains, delays, ordered), teleport triggers and time warp are simulated. A teleport with several exits uses the exit

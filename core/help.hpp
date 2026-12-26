@@ -15,10 +15,10 @@ inline Help help(Id id, Page page, int arg = 0) {
     case Stop: return {"Stop", "Ends the recording and saves it, or stops the macro. After a macro you keep playing from where it stopped, without progress being saved."};
     case Import: return {"Import", "Opens <cg>.npm</c>, .gdr, .gdr2, .json, .cml or text macros.\nFiles from other bots only hold inputs, so Drift-proof playback has nothing to compare with. Record it once here if it dies."};
     case Analyse: case AnalyseRow: return {"Analyse", "Finds how many frames each input can move without dying.\nIn a level the macro is played once first, so moving objects are exactly right. Long levels take longer; you can keep playing meanwhile."};
-    case Accuracy: return {"Accuracy", "<cg>Precise</c> also re-times the next inputs to see if a shifted one can be saved. Use it for final numbers.\n<cy>Quick</c> is several times faster and can show windows a little too small. Good on slow phones while building."};
+    case Accuracy: return {"Accuracy", "<cg>Precise</c> also re-times the next inputs to see if a shifted one can be saved. For final numbers.\n<cy>Quick</c> is several times faster and can show windows a little too small.\n<cl>Max</c> searches the furthest. In the background: play on or leave, a card top left says when it is done."};
     case Export: return {"Export", "Saves the result as JSON. It opens in the calculator at nandl.pages.dev with <cy>Import JSON</c>.\nIt also lists every step where the game and the simulation differ (<cy>?</c>). Send it along when you report wrong windows."};
     case Instant: return {"Instant checks", "Every press of the checkpoint button places one, with no cooldown.\nRecommended <cg>on</c> for practice recording. Many checkpoints in a huge level use more memory, because the game saves the whole level in each."};
-    case AutoSend: return {"Auto send to NaN", "Analyses a recording as soon as it is saved.\nTurn it <cy>off</c> on a slow phone if you only want macros: recording then uses much less memory."};
+    case AutoSend: return {"Auto analyse", "Analyses a recording as soon as it is saved.\nTurn it <cy>off</c> on a slow phone if you only want macros: recording then uses much less memory."};
     case PickRow: return page == Page::Edit ? Help{"Input", "Tap to select it for the buttons below. The number on the right is the frame at 240 a second, then the time."} : Help{"Macro", "Tap to select it for the buttons below. The right side shows inputs, length and how far it got."};
     case PagePrev: return {"Previous page", "Shows the five entries before these. The number beside it is the page you are on."};
     case PageNext: return {"Next page", "Shows the five entries after these. Macros of this level always come first."};
@@ -48,7 +48,7 @@ inline Help help(Id id, Page page, int arg = 0) {
     case Apply: return {"Apply", "Moves this one object, after asking. The editor's undo button takes it back."};
     case ImportLevel: return {"Import .gmd", "Adds a .gmd level file to your created levels. It does not change the level that is open."};
     case OptMarkers: return {"Markers and path", "The line of the run with a ring and number at every input. A <cy>-</c> behind the number means release, no sign means click.\nTurn it off if a very busy level stutters."};
-    case OptCounter: return {"NaN counter", "Left side: inputs passed per window, share of the difficulty done, and precision so far.\nLevels with only 0 and 1 frame timings get half-frame rows, levels with nothing under 9 frames get rows from 9+ to 50+."};
+    case OptCounter: return {"Window counter", "Left side: inputs passed per window, share of the difficulty done, and precision so far.\nLevels with only 0 and 1 frame timings get half-frame rows, levels with nothing under 9 frames get rows from 9+ to 50+."};
     case OptComments: return {"Comments top right", "The hardest input, hard streaks, split or impossible windows, and how one changes with the input before.\n<cg>Ranges (2.3) to (1.9) across (10.8)</c>: from 2.3 to 1.9 as you move that input over its own 10.8 frames."};
     case OptFuture: return {"Show inputs ahead", "Also draws inputs you have not reached yet. Useful for learning a run. Off by default so nothing is spoiled."};
     case OptFree: return {"Show free releases", "Also marks releases that can happen at any time. They never count towards precision."};
@@ -61,9 +61,10 @@ inline Help help(Id id, Page page, int arg = 0) {
     }
     return {};
 }
-inline constexpr Help kButtonHelp{"NaN Precision", "Opens the frame window tools: <cg>Quick</c>, <cy>Precise</c> and <cl>Set Goal</c> in the editor, or the panel with results and macros when paused.\nIn the panel, hold any button to read what it does."};
+inline constexpr Help kButtonHelp{"Hairline", "Opens the frame window tools: <cg>Quick</c>, <cy>Precise</c>, <cr>Max</c> and <cl>Set Goal</c> in the editor, or the panel with results and macros when paused.\nIn the panel, hold any button to read what it does."};
 inline constexpr Help kMenuHelp[] = {
     {"Quick", "Fast numbers for the run you have. Windows can come out a little small, because following inputs are hardly re-timed. Use it while building."},
     {"Precise", "The numbers to trust. Following inputs are re-timed as well. Slower: on a long level expect to wait, or limit it with Use selection."},
+    {"Max", "The most thorough search, in the background. Keep building, play, or leave the level. A card top left says when it is done and stays for 20 seconds."},
     {"Set Goal", "Place a flag and get a route to it with all its windows. No playtest needed."}};
 }

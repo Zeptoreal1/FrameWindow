@@ -108,17 +108,18 @@ Report Analyzer::baseline(std::vector<Event> ev, Report const* prev, int from, i
 
 Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector<Event>& ev, size_t k, int depth, int end, int& left, uint32_t& killer, int& reach) {
     int base = lv->start.tick;
-    State s = s0;
+    State s = s0; if (s.tick >= cap) return Lives;
     int early = std::max(P.adjust, int(std::ceil(-shift))); // room to move the next input as far forward as the tested one
     int stop = (k < ev.size() && depth > 0) ? ev[k].tick - early : end;
     size_t kk = k;
     // walk to the next decision, testing for a rejoin with the recorded run
     while (s.tick < stop) {
-        int next = std::min(stop, (s.tick - base) / P.checkpointEvery * P.checkpointEvery + P.checkpointEvery + base);
+        int next = std::min({stop, cap, (s.tick - base) / P.checkpointEvery * P.checkpointEvery + P.checkpointEvery + base});
         s = advance(s, ev, kk, next, &left);
         reach = std::max(reach, s.tick);
         if (s.dead()) { killer = s.p[s.p[0].dead ? 0 : 1].killer; return Dies; }
         if (left < 0) return Unknown;
+        if (s.tick >= cap) return Lives;
         size_t c = (s.tick - base) / P.checkpointEvery;
         if (!trace && r.deathTick < 0 && (s.tick - base) % P.checkpointEvery == 0 && c < r.checkpoints.size() && kk == k && sim::same(s, r.checkpoints[c])) {
             bool untouched = true;
@@ -129,7 +130,7 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
     if (stop == end) {
         // An airborne cube has not passed anything yet: a late jump dies on the way down.
         auto airborne = [](State const& s) { for (int i = 0; i < (s.dual ? 2 : 1); i++) { auto m = s.p[i].mode; if (!s.p[i].ground && (m == sim::Mode::Cube || m == sim::Mode::Robot || m == sim::Mode::Ball || m == sim::Mode::Spider)) return true; } return false; };
-        int limit = s.tick + 400, more = P.settle && airborne(s) ? -1 : 0; // -1: in the air, n: ticks left on the ground
+        int limit = std::min(s.tick + 400, cap), more = P.settle && airborne(s) ? -1 : 0; // -1: in the air, n: ticks left on the ground
         while (more && s.tick < limit) {
             s = advance(s, ev, kk, s.tick + 1, &left); reach = std::max(reach, s.tick);
             if (s.dead()) { killer = s.p[s.p[0].dead ? 0 : 1].killer; return Dies; }
@@ -148,11 +149,12 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
         double d = tries[a], T = orig.tick + orig.frac + d; if (a > 1 && (std::abs(d) > std::max<double>(P.adjust, std::abs(shift)) || d == shift)) continue;
         int t = P.fine > 0 ? int(std::floor(T + 1e-9)) : orig.tick + int(d);
         if (t < s.tick) continue;
-        bool late = false; for (size_t q = k; q-- && ev[q].tick >= t && !late;) late = sameKey(ev[q], ev[k], lv->twoPlayer);
+        bool asWas = d == 0 && k && ev[k] == r.events[k] && ev[k - 1] == r.events[k - 1]; // let go and pressed again within one tick, as recorded
+        bool late = false; for (size_t q = k; !asWas && q-- && ev[q].tick >= t && !late;) late = sameKey(ev[q], ev[k], lv->twoPlayer);
         if (late) continue;
         std::vector<Event> tail(ev.begin() + k, ev.end());
         ev[k].tick = t; if (P.fine > 0) { ev[k].frac = std::max(0.0, T - t); if (ev[k].frac < 1e-6) ev[k].frac = 0; } else if (d != 0) ev[k].frac = 0;
-        inOrder(ev, k, lv->twoPlayer); byTime(ev, k);
+        if (d != 0 || shift != 0) { inOrder(ev, k, lv->twoPlayer); byTime(ev, k); }
         size_t q = k;
         State n = advance(s, ev, q, t + 1, &left);
         Verdict v = left < 0 ? Unknown : n.dead() ? (killer = n.p[n.p[0].dead ? 0 : 1].killer, Dies) : search(r, n, ev, q, depth - 1, std::max(end, t + P.tail), left, killer, reach);
@@ -173,7 +175,7 @@ Analyzer::Verdict Analyzer::viable(Report const& r, int i, double off, uint32_t&
     int left = P.budget;
     std::vector<Event> ev(r.events);
     ev[i].tick = ti; ev[i].frac = std::max(0.0, t - ti); if (ev[i].frac < 1e-6) ev[i].frac = 0;
-    size_t k = firstAt(r.events, begin); inOrder(ev, i, lv->twoPlayer); byTime(ev, k);
+    size_t k = firstAt(r.events, begin); if (off != 0) { inOrder(ev, i, lv->twoPlayer); byTime(ev, k); }
     s = advance(s, ev, k, ti + 1, &left);
     reach = std::max(reach, s.tick);
     if (s.dead()) { killer = s.p[s.p[0].dead ? 0 : 1].killer; return Dies; }
@@ -186,7 +188,16 @@ Window Analyzer::window(Report const& r, int i) {
     auto const& e = r.events[i];
     int lo = -P.maxShift, hi = P.maxShift, base = lv->start.tick;
     for (int j = i - 1; j >= 0; j--) if (sameKey(r.events[j], e, lv->twoPlayer)) { lo = std::max(lo, r.events[j].tick + 1 - e.tick); break; }
-    lo = std::max(lo, base - e.tick);
+    lo = std::min(0, std::max(lo, base - e.tick));
+    // The run itself, unchanged: where it stops, every timing stops, so that says nothing about this input. Reaching the next
+    // input alive and getting as far as the run did is what counts, the way windows are counted by hand.
+    cap = 1 << 30; bool unsteady = false; int lastSeen = trace && !alone ? trace->back().tick - (trace->back().dead() ? 1 : 0) : 0; // the last tick the game shows the player alive
+    {
+        State s = at(r, e.tick); size_t k = firstAt(r.events, e.tick), last = size_t(std::min(int(r.events.size()) - 1, i + P.lookahead)); int stop = r.events[last].tick + P.maxShift + P.tail + 460;
+        s = advance(s, r.events, k, stop, nullptr); bool went = trace && !alone && !trace->back().dead() && trace->back().tick >= s.tick; if (trace && !alone && trace->back().dead() && trace->back().tick > s.tick) went = true;
+        if (s.dead()) { bool next = false; for (size_t q = size_t(i) + 1; q < r.events.size() && r.events[q].tick < s.tick; q++) next |= r.events[q].tick > e.tick; if (next) cap = std::max(e.tick + 1, s.tick - 1); else if (went) unsteady = true, cap = std::max(e.tick + 1, s.tick - 1); else w.ended = trace && !alone && trace->back().dead(); }
+        if (trace && !alone && trace->back().dead() && lastSeen > e.tick) { bool next = false; for (size_t q = size_t(i) + 1; q < r.events.size() && r.events[q].tick <= lastSeen; q++) next |= r.events[q].tick > e.tick; if (next) cap = std::min(cap, lastSeen); else w.ended = true; }
+    }
     w.from = e.tick + lo - 1; w.to = e.tick;
     // whole ticks first; with sub-tick input also the space between, but only where the answer could change
     struct Try { double off; Verdict v; uint32_t kill; };
@@ -242,17 +253,17 @@ Window Analyzer::window(Report const& r, int i) {
     for (int t = std::max(0, w.from - base); t <= horizon && t < int(r.path.size()); t++) { seenL = std::min(seenL, r.path[t][0]); seenH = std::max(seenH, r.path[t][0]); }
     w.xl = seenL; w.xh = seenH;
     // The simulation parts from the game here and also finds no end to the window: something that ends it is missing, so that number would mean nothing.
-    auto vague = [](Window& v) { if (v.suspect && (v.capLo || v.capHi)) v.main = -1; };
+    auto vague = [&](Window& v) { v.suspect |= unsteady; if (v.main >= 0 || v.suspect) v.ended = false; if (v.suspect && (v.capLo || v.capHi)) v.main = -1; };
     if (trace && !alone && w.from < trace->back().tick) { // does the simulator reproduce the game's own path here?
         bool beyond = trace->back().tick >= w.to && !trace->back().dead(); // the game got past this input, so its timing does work
-        if (check) { w.suspect = slipped(w.from, std::min(w.to, trace->back().tick)) || (w.main < 0 && !w.incomplete && beyond); return vague(w), w; }
+        if (check) { w.suspect = slipped(w.from, std::min(w.to, lastSeen)) || (w.main < 0 && !w.incomplete && beyond); return vague(w), w; }
         State s = at(r, w.from); size_t k = firstAt(r.events, s.tick);
-        int stop = std::min(w.to, trace->back().tick);
+        int stop = std::max(w.from, std::min(w.to, lastSeen));
         s = advance(s, r.events, k, stop, nullptr);
         auto const& g = (*trace)[stop - trace->front().tick];
         w.suspect = s.dead() != g.dead() || std::abs(s.p[0].y - g.p[0].y) > 2 || std::abs(s.p[0].x - g.p[0].x) > 2 || (g.dual && std::abs(s.p[1].y - g.p[1].y) > 2);
-        vague(w);
     }
+    vague(w);
     return w;
 }
 

@@ -1,4 +1,5 @@
 #include "panel.hpp"
+#include "deep.hpp"
 #include "recorder.hpp"
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/TextInput.hpp>
@@ -11,7 +12,7 @@ static bool flag(char const* k) { return Mod::get()->getSettingValue<bool>(k); }
 static std::string clock(double s) { return fmt::format("{}:{:02}", int(s) / 60, int(s) % 60); }
 
 CCNode* roundIcon(float size) {
-    CCNode* s = CircleButtonSprite::createWithSprite("np_target.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small); if (!s) s = ButtonSprite::create("NaN"); s->setScale(size / std::max(1.f, s->getContentHeight())); return s;
+    CCNode* s = CircleButtonSprite::createWithSprite("np_target.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small); if (!s) s = ButtonSprite::create("H"); s->setScale(size / std::max(1.f, s->getContentHeight())); return s;
 }
 ui::Rect worldRect(CCNode* n) { auto s = n->getContentSize(); auto a = n->convertToWorldSpace({0, 0}), b = n->convertToWorldSpace({s.width, s.height}); return {(a.x + b.x) / 2, (a.y + b.y) / 2, std::abs(a.x - b.x), std::abs(a.y - b.y)}; }
 static void collect(CCNode* n, CCNode* except, std::vector<ui::Rect>& out) {
@@ -42,7 +43,7 @@ public:
 
 Panel* Panel::create(GJBaseGameLayer* l, Host h, Page page) { auto p = new Panel; if (p->init(l, std::move(h), page)) { p->autorelease(); return p; } delete p; return nullptr; }
 bool Panel::init(GJBaseGameLayer* l, Host h, Page page) {
-    if (!Popup::init(ui::kW, ui::kH, "GJ_square02.png")) return false; m_layer = l; m_host = std::move(h); m_page = page; this->setID("panel"_spr); this->setTitle("NaN Precision", "goldFont.fnt", .7f, 18.f);
+    if (!Popup::init(ui::kW, ui::kH, "GJ_square02.png")) return false; m_layer = l; m_host = std::move(h); m_page = page; this->setID("panel"_spr); this->setTitle("Hairline", "goldFont.fnt", .7f, 18.f);
     if (Recorder::get().recording()) m_page = Page::Results; m_file = Session::get().macroFile;
     m_body = CCNode::create(); m_mainLayer->addChild(m_body, 1); m_menu = CCMenu::create(); m_menu->setPosition({0, 0}); m_mainLayer->addChild(m_menu, 2); m_front = CCNode::create(); m_mainLayer->addChild(m_front, 3); rebuild(); this->scheduleUpdate(); return true;
 }
@@ -55,14 +56,14 @@ void explain(ui::Help const& h) { if (*h.title) FLAlertLayer::create(nullptr, h.
 void Panel::update(float dt) {
     if (auto b = longPress(m_menu, m_held, dt)) if (size_t i = size_t(b->getTag()); i < m_items.size()) explain(ui::help(m_items[i].id, m_page, m_items[i].arg));
     if (m_menu->m_eState == kCCMenuStateTrackingTouch) return; // never take a button away from under a finger
-    auto& s = Session::get(); s.tick(); for (auto& [n, w] : m_bars) n->setScaleX(std::max(0.01f, s.result.progress) * w);
+    auto& s = Session::get(); s.tick(); auto& deep = Deep::get(); float at = deep.running() && !Worker::get().busy() ? deep.progress() : s.result.progress; for (auto& [n, w] : m_bars) n->setScaleX(std::max(0.01f, at) * w);
     // presses only mark the page as changed; it is rebuilt here, never while one of its own buttons is still running
-    auto key = fmt::format("{} {} {}", s.version, Worker::get().busy(), Recorder::get().active()); if (key != m_seen || m_changed) rebuild();
+    auto key = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); if (key != m_seen || m_changed) rebuild();
 }
 
 ui::Model Panel::model() {
     auto& s = Session::get(); auto& rec = Recorder::get(); ui::Model m; m.page = m_page; m.editor = m_layer->m_isEditor; m.style = s.style();
-    m.recording = rec.recording(); m.playing = rec.feedingOnly(); m.haveRun = !s.events.empty() || s.goalOn; m.busy = Worker::get().busy(); m.progress = s.result.progress; m.precise = s.mode == ::Kind::Precise;
+    m.recording = rec.recording(); m.playing = rec.feedingOnly(); m.haveRun = !s.events.empty() || s.goalOn; m.busy = Worker::get().busy(); m.progress = s.result.progress; m.accuracy = int(s.mode); if (Deep::get().running()) { m.deep = true; if (!m.busy) m.progress = Deep::get().progress(); }
     m.instant = flag("instant-checkpoints"); m.autoSend = flag("auto-send");
     m.run = s.goalOn ? "Route to the flag" : s.macroName.empty() ? "Your playtest" : s.macroName; m.runInfo = m.recording || m.playing ? fmt::format("{} inputs, {}", rec.inputs(), clock(rec.ticks() / 240.0)) : fmt::format("{} inputs, {}", s.events.size(), clock(s.events.empty() ? 0 : s.events.back().tick / 240.0));
     auto& r = s.result.report; auto& q = s.result.numbers; auto st = m.style;
@@ -73,6 +74,7 @@ ui::Model Panel::model() {
         if (hard >= 0) { auto& w = r->windows[hard]; auto v = layout::size(w, s.refined() ? layout::Style::Sub : st); m.facts.push_back({fmt::format("Hardest: #{}", hard + 1), fmt::format("{} frames", layout::num(v))}); m.facts.push_back({"That is", fmt::format("{:.2f} ms", layout::ms(v))}); double hz = Frames::get().hz(); auto at = layout::atRate(r->windows, hz); m.facts.push_back({fmt::format("Missable at {:.0f} FPS", hz), fmt::format("{} of {}", at.miss, at.count)}); }
         if (r->deathTick >= 0) m.warning = fmt::format("This run dies at {:.2f}s", (r->deathTick - r->checkpoints[0].tick) / 240.0); else if (s.result.noRoute) m.warning = "No route to the flag was found"; else if (dead) m.warning = bad ? fmt::format("{} inputs impossible (x), {} differ from the game (?). Export lists why", dead, bad) : fmt::format("{} inputs are impossible now (x)", dead); else if (bad) m.warning = fmt::format("{} timings differ from the game (?). Export lists why", bad);
     }
+    if (m.deep) m.warning = fmt::format("MAX is at work{}: {:.0f}%. Play on or leave, it will tell you when it is done", Deep::get().sameLevel(m_layer->m_level) ? "" : " on " + Deep::get().name(), Deep::get().progress() * 100);
     m_rowFiles.clear(); auto cut = [&](int n) { m.pages = std::max(1, (n + ui::kRows - 1) / ui::kRows); m_listPage = std::clamp(m_listPage, 0, m.pages - 1); m.pageNo = m_listPage; return std::pair{m_listPage * ui::kRows, std::min(n, (m_listPage + 1) * ui::kRows)}; };
     if (m_page == Page::Macros) {
         auto& lib = Library::get(); auto& l = lib.list(); auto o = lib.order(s.levelKey, s.levelName); auto [a, b] = cut(int(o.size())); m.empty = m.editor ? "No macros yet. Import one, or record in the level." : "No macros yet. Press Record and play.";
@@ -93,7 +95,7 @@ ui::Model Panel::model() {
     return m;
 }
 void Panel::rebuild() {
-    auto& s = Session::get(); m_seen = fmt::format("{} {} {}", s.version, Worker::get().busy(), Recorder::get().active()); m_changed = false; m_items = ui::build(model()); m_body->removeAllChildren(); m_front->removeAllChildren(); m_menu->removeAllChildren(); m_bars.clear();
+    auto& s = Session::get(); m_seen = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); m_changed = false; m_items = ui::build(model()); m_body->removeAllChildren(); m_front->removeAllChildren(); m_menu->removeAllChildren(); m_bars.clear();
     auto text = [](std::string const& t, float x, float y, float w, float k, ui::Align a, ccColor3B c, char const* font) { auto l = CCLabelBMFont::create(t.c_str(), font); l->setScale(k); l->limitLabelWidth(w, k, 0.05f); l->setAnchorPoint({a == ui::Align::Left ? 0 : a == ui::Align::Right ? 1 : .5f, .5f}); l->setPosition({x, y + 0.5f}); l->setColor(c); return l; };
     auto slab = [](char const* img, float w, float h, float k) { auto b = NineSlice::create(img); b->setScale(k); b->setContentSize({w / k, h / k}); return b; };
     for (size_t i = 0; i < m_items.size(); i++) {
@@ -125,7 +127,7 @@ void Panel::act(Id id, int arg) {
     case Id::TabResults: go(Page::Results); break; case Id::TabMacros: case Id::GoMacros: go(Page::Macros); break; case Id::TabGoal: go(Page::Goal); break; case Id::TabOptions: go(Page::Options); break;
     case Id::Record: run(Command::Record); break; case Id::Stop: run(Command::Stop); m_file = s.macroFile; break;
     case Id::Analyse: if (s.events.empty() && !s.goalOn) return note("Record a run or pick a macro first"); if (s.trace && !m_layer->m_isEditor) { s.analyse(0, 0, true); break; } run(Command::Analyse); break;
-    case Id::Accuracy: s.mode = s.mode == ::Kind::Precise ? ::Kind::Quick : ::Kind::Precise; if (s.result.report) s.analyse(); break;
+    case Id::Accuracy: s.mode = ::Kind((int(s.mode) + 1) % 3); if (s.mode != ::Kind::Max && Deep::get().running() && Deep::get().sameLevel(m_layer->m_level)) Deep::get().stop(); if (s.result.report) s.analyse(0, 0, s.mode == ::Kind::Max); break;
     case Id::Instant: flip("instant-checkpoints"); break; case Id::AutoSend: flip("auto-send"); break;
     case Id::PagePrev: m_listPage--; break; case Id::PageNext: m_listPage++; break;
     case Id::PickRow: if (m_page == Page::Macros) { if (arg < int(m_rowFiles.size())) m_file = m_rowFiles[arg]; } else m_input = m_listPage * ui::kRows + arg; break;
@@ -146,7 +148,7 @@ void Panel::act(Id id, int arg) {
             async::spawn(file::pick(file::PickMode::SaveFile, o), [x, gdr](file::PickResult p) { if (p.isErr()) return note(p.unwrapErr(), NotificationIcon::Error); auto f = p.unwrap(); if (!f) return; auto r = file::writeBinary(*f, gdr ? formats::writeGdr2(x->events, x->level, x->levelId, GEODE_COMP_GD_VERSION) : macro::save(*x)); if (r.isErr()) note("Could not write the file", NotificationIcon::Error); else note("Exported", NotificationIcon::Success); });
         }); break;
     case Id::Export: {
-        if (!s.result.report) return note("Nothing to export yet"); file::FilePickOptions o; o.defaultPath = "nan-precision.json"; o.filters.push_back({"JSON", {"*.json"}});
+        if (!s.result.report) return note("Nothing to export yet"); file::FilePickOptions o; o.defaultPath = "hairline.json"; o.filters.push_back({"JSON", {"*.json"}});
         async::spawn(file::pick(file::PickMode::SaveFile, o), [r = s.result.report, c = s.calc(), name = s.levelName, ref = s.fine() || flag("calc-refined"), extra = s.checkNotes()](file::PickResult p) { if (p.isErr()) return note(p.unwrapErr(), NotificationIcon::Error); auto f = p.unwrap(); if (!f) return; if (file::writeString(*f, formats::exportJson(*r, c, ref, name, extra)).isErr()) return note("Could not write the file", NotificationIcon::Error); (void)file::writeString(Mod::get()->getSaveDir() / "last-export.csv", formats::exportCsv(*r)); note("Exported", NotificationIcon::Success); }); break; }
     case Id::OptMarkers: flip("overlay"); break; case Id::OptCounter: flip("counter"); break; case Id::OptComments: flip("comments"); break; case Id::OptFuture: flip("show-future"); s.version++; break; case Id::OptFree: flip("show-open"); s.version++; break; case Id::OptDrift: flip("drift-fix"); break;
     case Id::OptFrames: { auto f = m->getSettingValue<std::string>("frame-style"); m->setSettingValue<std::string>("frame-style", f == "Auto" ? "Whole frames" : f == "Whole frames" ? "Sub-frame (CBF)" : "Auto"); s.version++; if (s.result.report) s.analyse(0, 0, true); break; }

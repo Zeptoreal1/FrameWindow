@@ -6,24 +6,24 @@
 #include <Geode/modify/LevelEditorLayer.hpp>
 using namespace geode::prelude;
 
-// Quick / Precise / Set Goal drop-down under the crosshair button
+// Quick / Precise / Max / Set Goal drop-down under the crosshair button
 class ModeMenu : public CCMenu {
 public:
     static ModeMenu* create(Function<void(int)> pick) {
-        auto m = new ModeMenu; if (!m->init()) { delete m; return nullptr; } m->autorelease(); m->m_pick = std::move(pick); m->ignoreAnchorPointForPosition(false); m->setAnchorPoint({.5f, 1}); m->setContentSize({86, 70}); m->setID("mode-menu"_spr);
+        auto m = new ModeMenu; if (!m->init()) { delete m; return nullptr; } m->autorelease(); m->m_pick = std::move(pick); m->ignoreAnchorPointForPosition(false); m->setAnchorPoint({.5f, 1}); m->setContentSize({86, 92}); m->setID("mode-menu"_spr);
         auto bg = NineSlice::create("square02b_001.png"); bg->setColor({44, 45, 92}); bg->setScale(0.35f); bg->setContentSize(m->getContentSize() / 0.35f); bg->setPosition(m->getContentSize() / 2); m->addChild(bg, -2);
-        char const* names[] = {"Quick", "Precise", "Set Goal"}; char const* icons[] = {"np_bolt.png"_spr, "np_cross.png"_spr, "np_flag.png"_spr};
-        for (int i = 0; i < 3; i++) {
-            auto row = CCNode::create(); row->setContentSize({80, 20}); auto hi = CCLayerColor::create({92, 96, 170, 255}, 80, 20); hi->setVisible(i == (Session::get().goalOn ? 2 : int(Session::get().mode))); row->addChild(hi);
+        char const* names[] = {"Quick", "Precise", "Max", "Set Goal"}; char const* icons[] = {"np_bolt.png"_spr, "np_cross.png"_spr, "np_target.png"_spr, "np_flag.png"_spr};
+        for (int i = 0; i < 4; i++) {
+            auto row = CCNode::create(); row->setContentSize({80, 20}); auto hi = CCLayerColor::create({92, 96, 170, 255}, 80, 20); hi->setVisible(i == (Session::get().goalOn ? 3 : int(Session::get().mode))); row->addChild(hi);
             if (auto s = CCSprite::create(icons[i])) { s->setScale(11 / s->getContentHeight()); s->setPosition({12, 10}); row->addChild(s); }
             auto t = CCLabelBMFont::create(names[i], "chatFont.fnt"); t->setScale(0.6f); t->setAnchorPoint({0, .5f}); t->setPosition({23, 10}); row->addChild(t);
-            auto b = CCMenuItemSpriteExtra::create(row, m, menu_selector(ModeMenu::onPick)); b->m_scaleMultiplier = 1.03f; b->setTag(i); b->setPosition({43, 57.f - i * 22}); m->addChild(b);
+            auto b = CCMenuItemSpriteExtra::create(row, m, menu_selector(ModeMenu::onPick)); b->m_scaleMultiplier = 1.03f; b->setTag(i); b->setPosition({43, 79.f - i * 22}); m->addChild(b);
         }
         m->scheduleUpdate(); return m;
     }
     // The menu is still handling the touch that got here, so it is only taken away on the next frame.
     void onPick(CCObject* o) { if (m_done) return; m_done = true; this->setVisible(false); Loader::get()->queueInMainThread([self = Ref(this), t = o->getTag()] { auto f = std::move(self->m_pick); if (self->getParent()) self->removeFromParent(); if (f) f(t); }); }
-    void update(float dt) override { if (auto b = longPress(this, m_held, dt)) explain(ui::kMenuHelp[std::clamp(b->getTag(), 0, 2)]); }
+    void update(float dt) override { if (auto b = longPress(this, m_held, dt)) explain(ui::kMenuHelp[std::clamp(b->getTag(), 0, 3)]); }
     bool m_done = false; float m_held = 0;
     Function<void(int)> m_pick;
 };
@@ -45,14 +45,14 @@ class $modify(NPEditorUI, EditorUI) {
     void onTool(CCObject* o) {
         if (this->closeMenu()) return;
         auto m = ModeMenu::create([ref = WeakRef<EditorUI>(this)](int i) { if (auto self = ref.lock(); self && self->getParent()) static_cast<NPEditorUI*>(self.data())->pick(i); }); // weak: the menu must not keep a closed editor alive
-        if (!m) return; auto b = static_cast<CCNode*>(o); auto p = this->convertToNodeSpace(b->getParent()->convertToWorldSpace(b->getPosition())); auto w = CCDirector::get()->getWinSize(); bool down = p.y - 90 > 0; m->setPosition({std::clamp(p.x, 47.f, w.width - 47), down ? p.y - 18 : p.y + 88}); // always whole
+        if (!m) return; auto b = static_cast<CCNode*>(o); auto p = this->convertToNodeSpace(b->getParent()->convertToWorldSpace(b->getPosition())); auto w = CCDirector::get()->getWinSize(); bool down = p.y - 112 > 0; m->setPosition({std::clamp(p.x, 47.f, w.width - 47), down ? p.y - 18 : p.y + 110}); // always whole
         m->setTouchPriority(-600); // ahead of the editor itself and its other buttons
         this->addChild(m, 200);
     }
     Host host() { return {[l = m_editorLayer](Command c, std::shared_ptr<macro::Macro>, int, int) { if (c != Command::Analyse) return; auto& s = Session::get(); s.snapshot(l); s.analyse(0, 0, true); }}; }
     void pick(int i) {
         auto& s = Session::get(); this->sync(true);
-        if (i == 2) { Panel::create(m_editorLayer, this->host(), ui::Page::Goal)->show(); return; }
+        if (i == 3) { Panel::create(m_editorLayer, this->host(), ui::Page::Goal)->show(); return; }
         s.mode = ::Kind(i);
         if (s.events.empty() && !s.goalOn) { Panel::create(m_editorLayer, this->host())->show(); return; }
         s.analyse(0, 0, true);
@@ -105,7 +105,7 @@ class $modify(NPEditorUI, EditorUI) {
     void inspect(int i) {
         auto f = m_fields.self(); if (f->bubble) { f->bubble->removeFromParent(); f->bubble = nullptr; } f->overlay->selected = i; auto& r = Session::get().result.report; if (i < 0 || !r || i >= int(r->events.size())) return;
         auto& ev = r->events[i]; auto& w = r->windows[i]; int base = r->checkpoints[0].tick; std::string t = fmt::format("{} {}{}\nt = {:.4f} s, tick {}\n", ev.down ? "Press" : "Release", i + 1, ev.p2 ? " (P2)" : "", (ev.tick - base) / 240.0, ev.tick - base);
-        if (!w.analysed) t += "Not analysed"; else { if (layout::unknown(w)) t += "Could not work this one out\n"; else if (w.main < 0) t += "IMPOSSIBLE at this timing\n"; else { double hz = Frames::get().hz(); auto on = layout::onScreen(w.width(), hz); t += fmt::format("{:.2f} frames = {:.2f} ms ({:.0f} Hz)\n{} whole frames at 240\n{:.2f} refreshes of your {:.0f} Hz screen\n", w.width(), layout::ms(w.width()), 1000 / std::max(1e-3, layout::ms(w.width())), w.ticks(), on.frames, hz); } for (auto& q : w.parts) if (w.parts.size() > 1 || w.main < 0) t += fmt::format("works from {:+.2f} to {:+.2f}\n", q.rlo, q.rhi); if (w.capLo || w.capHi) t += "Reaches search limit\n"; if (w.suspect) t += "Simulation differs here\n"; }
+        if (!w.analysed) t += "Not analysed"; else if (w.ended) t += "The run ended here, before its next input\n"; else { if (layout::unknown(w)) t += "Could not work this one out\n"; else if (w.main < 0) t += "IMPOSSIBLE at this timing\n"; else { double hz = Frames::get().hz(); auto on = layout::onScreen(w.width(), hz); t += fmt::format("{:.2f} frames = {:.2f} ms ({:.0f} Hz)\n{} whole frames at 240\n{:.2f} refreshes of your {:.0f} Hz screen\n", w.width(), layout::ms(w.width()), 1000 / std::max(1e-3, layout::ms(w.width())), w.ticks(), on.frames, hz); } for (auto& q : w.parts) if (w.parts.size() > 1 || w.main < 0) t += fmt::format("works from {:+.2f} to {:+.2f}\n", q.rlo, q.rhi); if (w.capLo || w.capHi) t += "Reaches search limit\n"; if (w.suspect) t += "Simulation differs here\n"; }
         auto l = CCLabelBMFont::create(t.c_str(), "chatFont.fnt"); l->setScale(0.55f); auto bg = NineSlice::create("square02b_001.png"); bg->setColor({0, 0, 0}); bg->setOpacity(170); bg->setScale(0.35f); auto sz = l->getScaledContentSize() + CCSize{12, 8}; bg->setContentSize(sz / 0.35f);
         auto n = CCNode::create(); n->addChild(bg); n->addChild(l); auto win = CCDirector::get()->getWinSize(); n->setPosition({win.width * .5f, win.height - 40 - sz.height / 2}); this->addChild(n, 150); f->bubble = n;
     }
@@ -123,8 +123,8 @@ class $modify(LevelEditorLayer) {
 };
 class $modify(NPEditorPause, EditorPauseLayer) {
     void customSetup() override {
-        EditorPauseLayer::customSetup(); auto b = CCMenuItemSpriteExtra::create(roundIcon(34), this, menu_selector(NPEditorPause::onNaN)); b->setID("panel-button"_spr); auto w = CCDirector::get()->getWinSize(); auto n = CCMenu::create(); n->setPosition({0, 0}); n->addChild(b); b->setPosition({w.width - 30, w.height / 2}); this->addChild(n, 5);
+        EditorPauseLayer::customSetup(); auto b = CCMenuItemSpriteExtra::create(roundIcon(34), this, menu_selector(NPEditorPause::onPanel)); b->setID("panel-button"_spr); auto w = CCDirector::get()->getWinSize(); auto n = CCMenu::create(); n->setPosition({0, 0}); n->addChild(b); b->setPosition({w.width - 30, w.height / 2}); this->addChild(n, 5);
         Loader::get()->queueInMainThread([self = Ref(this), b = Ref(b)] { if (self->getParent()) settle(self, b); });
     }
-    void onNaN(CCObject*) { Panel::create(m_editorLayer, static_cast<NPEditorUI*>(m_editorLayer->m_editorUI)->host())->show(); }
+    void onPanel(CCObject*) { Panel::create(m_editorLayer, static_cast<NPEditorUI*>(m_editorLayer->m_editorUI)->host())->show(); }
 };

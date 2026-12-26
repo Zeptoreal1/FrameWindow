@@ -1,17 +1,21 @@
 #include "session.hpp"
+#include "deep.hpp"
 #include <Geode/loader/Mod.hpp>
+#include <sys/resource.h>
+#include <unistd.h>
 using namespace geode::prelude;
 using namespace analysis;
 
-Worker& Worker::get() { static auto w = new Worker; return *w; } // lives as long as the game
-Worker::Worker() { std::thread([this] { run(); }).detach(); }
+Worker& Worker::get() { static auto w = new Worker(false); return *w; } // both live as long as the game
+Worker& Worker::deep() { static auto w = new Worker(true); return *w; }
+Worker::Worker(bool slow) : m_slow(slow) { std::thread([this] { run(); }).detach(); }
 uint64_t Worker::submit(Job j) {
     std::lock_guard g(m_lock); m_job = std::move(j); m_busy = true; auto v = ++m_gen; m_wake.notify_one(); return v;
 }
 void Worker::cancel() { std::lock_guard g(m_lock); m_job.reset(); m_out.reset(); m_busy = false; ++m_gen; }
 bool Worker::poll(Outcome& r) { std::lock_guard g(m_lock); if (!m_out) return false; r = std::move(*m_out); m_out.reset(); return r.gen == m_gen; }
 void Worker::run() {
-    utils::thread::setName("NaN Precision");
+    utils::thread::setName(m_slow ? "Hairline MAX" : "Hairline"); if (m_slow) setpriority(PRIO_PROCESS, id_t(gettid()), 15); // the game always goes first
     while (true) {
         Job j; uint64_t gen;
         { std::unique_lock g(m_lock); m_wake.wait(g, [&] { return m_job.has_value(); }); j = std::move(*m_job); m_job.reset(); gen = m_gen; }
@@ -68,18 +72,18 @@ void Worker::work(Job& j, uint64_t gen) {
         for (size_t i = 0; i < std::min(keep.size(), r.windows.size()); i++) r.windows[i] = keep[i];
         int from = 1 << 30, to = -1; for (int i = 0; i < int(r.events.size()); i++) if (inSection(r, i)) { from = std::min(from, r.events[i].tick); to = r.events[i].tick; }
         auto last = std::chrono::steady_clock::now();
-        return a.windowsFor(r, from, to, prev, d0, d1, [&](int) { auto n = std::chrono::steady_clock::now(); if (n - last > std::chrono::milliseconds(120)) { last = n; post(r, false, false, {}, false, noRoute); } });
+        return a.windowsFor(r, from, to, prev, d0, d1, [&](int) { auto n = std::chrono::steady_clock::now(); if (n - last > std::chrono::milliseconds(m_slow ? 700 : 120)) { last = n; post(r, false, false, {}, false, noRoute); } });
     };
     Report r; auto prev = j.prev && !j.fresh ? j.prev.get() : nullptr;
     if (!pass(j.quick, prev, r)) return;
     post(r, j.mode == Kind::Quick && !j.adviseTarget, true, {}, false, noRoute);
-    if (j.mode == Kind::Precise) {
+    if (j.mode != Kind::Quick) {
         for (int i = 0; i < j.delayMs; i += 10) { if (stop()) return; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
         if (!pass(j.precise, prev, r)) return;
-        post(r, !j.adviseTarget, true, {}, false, noRoute);
+        post(r, !j.adviseTarget && !(m_slow && j.relate), true, {}, false, noRoute);
     }
     // Last, for the notes top right: what the input before does to the hardest windows.
-    if (!j.adviseTarget && j.relate && !stop()) { Analyzer a(lv, j.mode == Kind::Precise ? j.precise : j.quick, stop); if (trace) a.setTrace(trace, check); if (a.varyFor(r)) post(r, true, true, {}, false, noRoute); }
+    if (!j.adviseTarget && j.relate && !stop()) { Analyzer a(lv, j.mode != Kind::Quick ? j.precise : j.quick, stop); if (trace) a.setTrace(trace, check); if (m_slow ? a.varyFor(r, 9, 400, 9) : a.varyFor(r)) post(r, true, true, {}, false, noRoute); }
     if (j.adviseTarget) { auto a = advise(lv, r, j.adviseTarget, j.quick, j.x0, j.x1, stop); if (!stop()) post(r, true, true, std::move(a), true, noRoute); }
 }
 
@@ -236,7 +240,7 @@ sim::Player readPlayer(PlayerObject* p, GJBaseGameLayer* l, int tick) {
 void Session::open(GJBaseGameLayer* l) {
     Worker::get().cancel(); auto v = version; *this = Session{}; version = v + 1;
     if (!l->m_level) return;
-    levelName = l->m_level->m_levelName; levelKey = l->m_level->m_levelID.value();
+    levelName = l->m_level->m_levelName; levelKey = l->m_level->m_levelID.value(); Deep::get().adopt(*this, l->m_level);
 }
 // Spawn triggers matter only if something the player feels is at the end of the chain. Everything else in a level's spawn web is left out.
 void Session::chains(GJBaseGameLayer* l, std::vector<SpawnTriggerGameObject*> const& spawns) {
@@ -289,8 +293,13 @@ void Session::analyse(int delayMs, int advise, bool fresh) {
     j.quick = Params::quick(); j.precise = Params::precise(); j.quick.maxShift = j.precise.maxShift = i("max-shift");
     j.precise.lookahead = std::max(2, i("lookahead")); j.precise.adjust = i("adjust"); j.precise.refine = i("refine"); j.precise.budget = i("budget");
     bool sub = fine(); j.quick.reach = j.precise.reach = easy ? std::max(layout::kEasyReach, i("max-shift")) : 0; j.quick.fine = sub ? 4 : 0; j.precise.fine = sub ? 8 : 0; if (sub != lastFine) { j.prev.reset(); j.prevLevel.reset(); } lastFine = sub;
-    j.mode = mode; j.delayMs = delayMs; j.x0 = x0; j.x1 = x1; if (goalOn) j.goal = goal;
+    // MAX: a quick look now, the real thing on its own thread. Later edits only redo what they touch, as Precise does.
+    bool deep = mode == Kind::Max && fresh && !goalOn && !advise; j.mode = mode == Kind::Max ? Kind::Precise : mode; j.delayMs = delayMs; if (delayMs) edits++; j.x0 = x0; j.x1 = x1; if (goalOn) j.goal = goal;
     j.adviseTarget = advise; j.relate = m->getSettingValue<bool>("comments"); j.fresh = fresh; j.calc = calc(); j.calcRefined = sub || m->getSettingValue<bool>("calc-refined");
+    if (deep) {
+        Job k = j; k.mode = Kind::Max; k.prev.reset(); k.prevLevel.reset(); auto p = Params::max(); p.maxShift = std::max(p.maxShift, i("max-shift")); p.lookahead = std::max(p.lookahead, i("lookahead")); p.adjust = std::max(p.adjust, i("adjust")); p.fine = sub ? 16 : 0; k.precise = p;
+        auto pl = PlayLayer::get(); auto ed = LevelEditorLayer::get(); Deep::get().start(std::move(k), *this, pl ? pl->m_level : ed ? ed->m_level : nullptr);
+    } else if (mode == Kind::Max && goalOn) j.precise.lookahead = std::max(4, j.precise.lookahead), j.precise.adjust = std::max(6, j.precise.adjust), j.precise.refine = 14;
     stale = true; gen = Worker::get().submit(std::move(j));
 }
 void Session::saw(std::vector<sim::Exit> exits, std::vector<sim::Timed> timed) {
@@ -299,16 +308,20 @@ void Session::saw(std::vector<sim::Exit> exits, std::vector<sim::Timed> timed) {
 void Session::tick() {
     Outcome r; if (!Worker::get().poll(r) || r.gen != gen) return;
     if (!r.numbers) r.numbers = result.numbers;
+    take(std::move(r));
+}
+void Session::setFrac() { hasFrac = std::any_of(events.begin(), events.end(), [](auto& e) { return e.frac > 0; }); }
+void Session::take(Outcome r) {
     if (r.trace && trace) trace = r.trace; // already cut back to where this version of the level still matches the recording
     result = std::move(r); stale = !result.final && !result.report; version++;
     // A level of nothing but 0 and 1 frame timings gets half-frame rows, and so needs sub-frame windows.
-    if (result.final && result.report && wanted() != layout::Style::Tight) { bool t = Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::tight(result.report->windows); if (t != small) { small = t; if (t && !lastFine) analyse(0, 0, true); } }
+    if (result.final && result.report && wanted() != layout::Style::Tight) { bool t = Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::tight(result.report->windows); if (t != small) { small = t; if (t && !lastFine && !base.world.objs.empty()) analyse(0, 0, true); } }
     half = result.report && layout::halves(result.report->windows);
     // One where nothing is under nine frames gets the 9+ to 50+ rows, which need windows measured further out.
-    if (result.final && result.report && !goalOn) if (bool z = !small && Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::easy(result.report->windows); z != easy) { easy = z; if (z) analyse(); }
+    if (result.final && result.report && !goalOn) if (bool z = !small && Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::easy(result.report->windows); z != easy) { easy = z; if (z && !base.world.objs.empty()) analyse(); }
 }
 void Session::use(macro::Macro const& m, std::string const& file) {
-    Worker::get().cancel(); events = m.events; fixes = m.fixes; picks = m.picks; seed = m.seed; length = m.length; complete = m.complete; notes = m.notes; macroName = m.name; macroFile = file; hasFrac = std::any_of(events.begin(), events.end(), [](auto& e) { return e.frac > 0; });
+    Worker::get().cancel(); events = m.events; fixes = m.fixes; picks = m.picks; seed = m.seed; length = m.length; complete = m.complete; notes = m.notes; macroName = m.name; macroFile = file; setFrac();
     trace.reset(); tracks.clear(); trackOf.clear(); traceEnd = 0; result = {}; goalOn = stale = small = easy = half = false; base.world.exits.clear(); base.world.timed.clear(); version++;
 }
 std::string Session::checkNotes() const {

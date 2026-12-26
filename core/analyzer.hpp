@@ -21,6 +21,7 @@ struct Params {
     int fine = 0;            // > 0: inputs may land inside a tick (CBF); extra timings tested per tick around each edge
     static Params quick() { return {24, 1, 2, 48, 3, 4000, 8, true}; }
     static Params precise() { return {}; }
+    static Params max() { return {24, 4, 6, 90, 14, 600000, 8, true, 60}; }
 };
 struct Interval {
     int lo, hi; double rlo, rhi; bool fine = false; // fine: measured in continuous time, lo/hi only bracket it
@@ -35,6 +36,7 @@ struct Window {
     bool capLo = false, capHi = false; // interval reaches the search limit
     bool incomplete = false;         // budget ran out: value is a lower bound
     bool analysed = false, precise = false, suspect = false; // suspect: simulation disagreed with the game's recorded path
+    bool ended = false;              // the run died before its next input: nothing says which timing would have worked
     uint32_t killLo = 0, killHi = 0; // object that ends the window on each side
     int from = 0, to = 0;            // tick span this result depends on
     float xl = 0, xh = 0;            // where the timings tried have been
@@ -77,6 +79,7 @@ private:
     float editL = -1e30f, editH = 1e30f, seenL = 0, seenH = 0;
     bool alone = false; // the run differs from the recorded one, whose states are then no starting points
     double shift = 0; // how far the input under test is moved
+    int cap = 1 << 30; // as far as the unchanged run is known to live: a timing that gets there has passed
     State at(Report const& r, int tick);
     void learn(State& s) const; bool slipped(int from, int to) const;
     State advance(State s, std::vector<Event> const& ev, size_t& k, int to, int* left);

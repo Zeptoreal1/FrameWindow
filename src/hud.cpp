@@ -10,7 +10,7 @@ void Hud::build(layout::Style s) {
     for (int i = 0; i < n; i++) { auto& r = layout::row(s, i); ccColor3B c{r.c.r, r.c.g, r.c.b}; float y = win.height - 11 - (n - 1 - i) * gap; label(m_left, r.name, {6, y}, 0.55f, {0, .5f}, c); m_rows.push_back({label(m_left, "0", {x, y}, 0.55f, {0, .5f}, c), c}); }
     float y = win.height - 11 - n * gap; m_flash = 0; m_ms = label(m_left, "", {6, y}, 0.55f); m_hz = label(m_left, "", {6, y - gap}, 0.55f);
     m_share = label(m_left, "0.00%", {6, 36}, 0.55f); m_l = label(m_left, "0.00", {6, 14}, 0.55f); m_pct = label(m_left, "", {win.width / 2, win.height - 9}, 0.55f, {.5f, .5f});
-    label(m_left, "NaN Counter", {win.width / 2, win.height - 24}, 0.42f, {.5f, .5f}, {110, 110, 110})->setOpacity(120);
+    label(m_left, "Hairline", {win.width / 2, win.height - 24}, 0.42f, {.5f, .5f}, {110, 110, 110})->setOpacity(120);
 }
 void Hud::say(std::vector<layout::Line> const& lines) {
     m_right->removeAllChildren(); m_say = lines.empty() ? 0 : 2.6f; auto win = CCDirector::get()->getWinSize(); float y = win.height - 40;

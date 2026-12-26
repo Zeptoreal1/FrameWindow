@@ -10,7 +10,7 @@
 
 using ReportPtr = std::shared_ptr<analysis::Report const>;
 using LevelPtr = std::shared_ptr<analysis::Level const>;
-enum class Kind { Quick, Precise };
+enum class Kind { Quick, Precise, Max };
 
 struct Job {
     LevelPtr level;
@@ -32,20 +32,20 @@ struct Outcome {
     std::vector<analysis::Advice> advice; std::shared_ptr<std::vector<sim::State>> trace; std::shared_ptr<analysis::Check const> check; bool adviceReady = false, final = false, noRoute = false; float progress = 0;
 };
 
-// One background thread. Submitting a job cancels the one before it.
+// One background thread each. Submitting a job cancels the one before it. deep() is for MAX: slow, at low priority, and not stopped by leaving the level.
 class Worker {
 public:
-    static Worker& get();
+    static Worker& get(); static Worker& deep();
     uint64_t submit(Job j);
     void cancel();
     bool poll(Outcome& out); // main thread
     bool busy() const { return m_busy; }
 private:
-    Worker();
+    explicit Worker(bool slow);
     void run();
     void work(Job& j, uint64_t gen);
     std::mutex m_lock; std::condition_variable m_wake; std::optional<Job> m_job; std::optional<Outcome> m_out;
-    std::atomic<uint64_t> m_gen{0}; std::atomic<bool> m_busy{false};
+    std::atomic<uint64_t> m_gen{0}; std::atomic<bool> m_busy{false}; bool m_slow = false;
 };
 
 // Everything known about the level that is open. Main thread only.
@@ -65,6 +65,7 @@ struct Session {
     void analyse(int delayMs = 0, int advise = 0, bool fresh = false);
     void saw(std::vector<sim::Exit> exits, std::vector<sim::Timed> timed); // what a recorded run met: teleport exits and triggers set off by others
     void tick(); // collects worker output
+    void take(Outcome r); void setFrac(); void like(Session const& o) { small = o.small; easy = o.easy; half = o.half; lastFine = o.lastFine; } int edits = 0; // edits: how often the level has changed under these results
     layout::Style wanted() const; // the style before looking at the numbers
     void use(macro::Macro const& m, std::string const& file); // inputs only; a recorded path can be attached afterwards
     layout::Style style() const;                              // whole 240 FPS frames, or sub-frame for click-between-frames

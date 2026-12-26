@@ -322,7 +322,7 @@ static void macros() {
 static void panel() { // every page, with the longest text it can meet
     using namespace ui; int pages = 0, items = 0; double tight = 9; std::string where;
     for (int v = 0; v < 1024; v++) {
-        Model m; m.page = Page(v % 5); m.editor = v / 5 & 1; m.haveRun = v / 10 & 1; m.haveResults = v / 20 & 1; m.busy = v / 40 & 1; m.recording = v / 80 & 1; m.style = v / 160 & 1 ? v % 3 == 0 ? layout::Style::Wide : v % 3 == 1 ? layout::Style::Tight : layout::Style::Sub : layout::Style::Whole; bool full = v / 320 & 1; m.precise = full; m.playing = v / 640 & 1; if (m.recording) m.playing = false;
+        Model m; m.page = Page(v % 5); m.editor = v / 5 & 1; m.haveRun = v / 10 & 1; m.haveResults = v / 20 & 1; m.busy = v / 40 & 1; m.recording = v / 80 & 1; m.style = v / 160 & 1 ? v % 3 == 0 ? layout::Style::Wide : v % 3 == 1 ? layout::Style::Tight : layout::Style::Sub : layout::Style::Whole; bool full = v / 320 & 1; m.accuracy = full ? 1 + v % 2 : 0; m.deep = v % 7 == 3; m.playing = v / 640 & 1; if (m.recording) m.playing = false;
         m.run = "Bloodbath 98.50% (12)"; m.runInfo = "12345 inputs, 10:32"; m.value = "1234.56"; m.unit = "NaNDL precision"; m.facts = {{"Chance per try", "10^-123.4"}, {"Average tries", "1.23e+123"}, {"Time to beat", "24.00 h"}, {"Hardest", "0.25 fr"}, {"That is", "1.04 ms"}, {"At 90 Hz", "0.09 fr"}}; m.counts = {1, 22, 333, 1444, 5, 6, 7, 8, 9, 10}; m.warning = "120 timings differ from the game (?)";
         if (full) for (int i = 0; i < 5; i++) m.rows.push_back({"Bloodbath 98.50% (12)", "12345 inputs  10:32  98.5%", i == 1, i > 2, m.page == Page::Goal}); m.pages = full ? 12 : 1; m.pageNo = 10; m.selected = full ? 1 : -1; m.empty = "No macros yet. Press Record."; m.title = "Bloodbath 98.50% (12)"; m.section = "From tick 12345 to 144000"; m.target = "20 frames"; m.flag = full; m.frames = "Auto: sub-frame (CBF)"; m.size = "100%"; m.screen = "Auto: 1000"; m.rate = "12345 of 12345 inputs under 1 frame";
         auto o = build(m); pages++; items += int(o.size());
@@ -483,8 +483,30 @@ static void follows() {
         row(8); std::vector<Window> all(4, v); CHECK(!layout::easy(all), "eight frames is not that easy"); row(5); CHECK(layout::text(v, layout::Style::Whole, false) == "5" && layout::text(v, layout::Style::Whole, false, true) == "5-", "releases end in -"); v.suspect = v.capLo = true; CHECK(layout::text(v, layout::Style::Whole, false, true) == "5-+?", "%s", layout::text(v, layout::Style::Whole, false, true).c_str());
     }
 }
+static void ends() { // runs that end early: whatever happens at the end says nothing about the inputs before it
+    int runs = 0, inputs = 0, last = 0, wrong = 0; std::mt19937 g(5);
+    for (int seed = 0; seed < 24; seed++) {
+        std::vector<Event> ev; B b = flight(seed, ev); auto lv = b.done(1600); int cut = 500 + int(g() % 900); bool crash = seed % 2;
+        if (crash) std::erase_if(ev, [&](Event const& e) { return e.tick >= cut; }); // the player stops pressing and flies into something
+        auto s = shoot(lv->world, lv->start, ev, 1600); auto tr = std::make_shared<std::vector<State>>(*s.trace);
+        if (!crash) { while (tr->back().tick > cut) tr->pop_back(); tr->back().p[0].dead = true; std::erase_if(ev, [&](Event const& e) { return e.tick >= cut; }); } // it dies of something the analysis does not know
+        else if (!tr->back().dead()) continue;
+        for (bool full : {false, true}) {
+            auto w = std::make_shared<Level>(*lv); w->endTick = tr->back().tick; auto t = std::make_shared<std::vector<State>>(*tr); auto c = std::make_shared<Check>(follow(w->world, *t, ev, false));
+            Params p = full ? Params::precise() : Params::quick(); p.maxShift = 12; Analyzer a(w, p); a.setTrace(t, c); auto r = a.baseline(ev); a.windowsFor(r); runs++; int before = 0;
+            for (size_t i = 0; i < r.windows.size(); i++) if (auto& v = r.windows[i]; v.analysed) { inputs++; before += v.ended; wrong += layout::impossible(v) || layout::unknown(v); if (v.ended) CHECK(layout::text(v, layout::Style::Whole, false).empty(), "a mark on the last input"); }
+            CHECK(before <= 2, "%d inputs without a next one", before); last += before;
+        }
+    }
+    CHECK(runs > 30 && wrong == 0, "%d of %d inputs marked although they worked", wrong, inputs); std::printf("  %d runs that die on the way: %d inputs, none called impossible or unknown, %d were the last before the end\n", runs, inputs, last);
+    { // let go and pressed again within one tick
+        std::vector<Event> ev; B b = flight(2, ev); auto lv = b.done(1600); std::vector<Event> two; for (auto& e : ev) { two.push_back(e); if (e.down && two.size() % 5 == 1) { two.push_back({e.tick + 2, false}); two.push_back({e.tick + 2, true}); } } std::stable_sort(two.begin(), two.end(), [](auto& a, auto& b) { return a.tick < b.tick; });
+        auto s = shoot(lv->world, lv->start, two, 1600); Params p = Params::quick(); p.maxShift = 12; auto w = std::make_shared<Level>(*lv); w->endTick = s.end.tick - 1; Analyzer a(w, p); a.setTrace(s.trace); auto r = a.baseline(two); a.windowsFor(r); int bad = 0, n = 0; for (auto& v : r.windows) { n += v.analysed; bad += layout::impossible(v) || layout::unknown(v); } CHECK(two.size() > ev.size() && n > 10 && bad == 0, "%d of %d marked", bad, n); }
+    { // an input that really cannot work is still called so: a wall across the way, with nothing after it
+        B b; b.add(Kind::Hazard, 0, 900, 300, 5, 400); auto lv = b.done(900); std::vector<Event> ev{{300, true}, {320, false}, {560, true}, {580, false}}; Params p = Params::quick(); Analyzer a(lv, p); auto r = a.baseline(ev); a.windowsFor(r); int bad = 0; for (auto& v : r.windows) bad += layout::impossible(v); CHECK(r.deathTick > 580 && bad == 1 && layout::impossible(r.windows[3]), "%d impossible", bad); }
+}
 int main(int argc, char** argv) { // argument: one section, or none for all
-    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}};
+    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}};
     for (auto& t : all) if (argc < 2 || !std::strcmp(argv[1], t.n)) { auto a = std::chrono::steady_clock::now(); std::puts(t.n); t.f(); std::printf("  [%s took %.1f s]\n", t.n, std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count()); }
     std::printf("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

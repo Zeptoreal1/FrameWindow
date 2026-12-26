@@ -1,3 +1,4 @@
+#include "deep.hpp"
 #include "hud.hpp"
 #include "library.hpp"
 #include "overlay.hpp"
@@ -132,7 +133,7 @@ class $modify(NPPlayLayer, PlayLayer) {
         if (rec.assisted() && rec.drift.lost() && !f->told) { f->told = true; this->npTell(rec.drift); }
         int t = rec.active() ? rec.ticks() : int(std::lround(m_gameState.m_levelTime * 240)); bool replay = f->doing == Doing::Analyse; bool rerecord = rec.recording();
         if (f->overlay) { f->overlay->maxTick = Mod::get()->getSettingValue<bool>("show-future") ? 1 << 30 : t; f->overlay->hide = replay || rerecord; }
-        if (f->hud) { if (!replay && !rerecord) f->hud->set(this, t); bool blink = rec.recording(); f->hud->status(blink ? fmt::format("REC {:.1f}s  {} inputs", t / 240.0, rec.inputs()) : replay ? "Analysing..." : f->doing == Doing::Play ? "Playing macro" : "", blink ? ccColor3B{255, 90, 90} : ccColor3B{255, 255, 255}); }
+        if (f->hud) { if (!replay && !rerecord) f->hud->set(this, t); bool blink = rec.recording(); f->hud->status(blink ? fmt::format("REC {:.1f}s  {} inputs", t / 240.0, rec.inputs()) : replay ? "Analysing..." : f->doing == Doing::Play ? "Playing macro" : Deep::get().running() ? fmt::format("MAX {:.0f}%", Deep::get().progress() * 100) : "", blink ? ccColor3B{255, 90, 90} : ccColor3B{255, 255, 255}); }
     }
     void levelComplete() {
         auto f = m_fields.self(); auto& rec = Recorder::get(); if (rec.assisted()) {
@@ -163,10 +164,10 @@ class $modify(NPPause, PauseLayer) {
     struct Fields { CCMenuItemSpriteExtra* button = nullptr; float held = 0; };
     void npHold(float dt) { auto f = m_fields.self(); if (!f->button) return; auto m = typeinfo_cast<CCMenu*>(f->button->getParent()); if (m && m->m_pSelectedItem == f->button && longPress(m, f->held, dt)) explain(ui::kButtonHelp); else if (m && !m->m_pSelectedItem) f->held = 0; }
     void customSetup() override {
-        PauseLayer::customSetup(); auto b = CCMenuItemSpriteExtra::create(roundIcon(34), this, menu_selector(NPPause::onNaN)); b->setID("panel-button"_spr); m_fields->button = b; this->schedule(schedule_selector(NPPause::npHold));
+        PauseLayer::customSetup(); auto b = CCMenuItemSpriteExtra::create(roundIcon(34), this, menu_selector(NPPause::onPanel)); b->setID("panel-button"_spr); m_fields->button = b; this->schedule(schedule_selector(NPPause::npHold));
         if (auto m = this->getChildByID("right-button-menu")) { m->addChild(b); m->updateLayout(); } else { auto n = CCMenu::createWithItem(b); auto w = CCDirector::get()->getWinSize(); n->setPosition({w.width - 40, w.height / 2}); this->addChild(n, 5); }
         // other mods add their buttons too; once they are all there, make sure ours is on screen and not under one of them
         Loader::get()->queueInMainThread([self = Ref(this), b = Ref(b)] { if (self->getParent()) settle(self, b); });
     }
-    void onNaN(CCObject*) { if (auto pl = PlayLayer::get()) static_cast<NPPlayLayer*>(pl)->npPanel(); }
+    void onPanel(CCObject*) { if (auto pl = PlayLayer::get()) static_cast<NPPlayLayer*>(pl)->npPanel(); }
 };

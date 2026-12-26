@@ -1,3 +1,20 @@
+# v0.6.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only; v0.3 to v0.5 have been seen running in the game.
+
+**New name: Hairline** (was NaN Precision). The id is the same, so macros and settings carry over.
+
+## Fixed
+- **False `x` and `?` near the end of a run.** A timing had to survive several inputs further on. If the run died before that, even the
+  recorded timing "failed". Now it has to get as far as the run did. The last input before the end gets no mark.
+- **False `x` on fast taps** that let go and press again within the same step.
+- The tick a run dies in no longer counts as the game doing something unexpected.
+
+## Added
+- **MAX**, next to Quick and Precise: the furthest search, in the background. Play or leave meanwhile; a card top left says when it is
+  done, with **Play?** and a 20 second countdown.
+- `tools/dev/replay_level.cpp`: plays inputs that beat a level in the real game and measures all their windows.
+
 # v0.5.0-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only; v0.3 and v0.4 have been seen running in the game.

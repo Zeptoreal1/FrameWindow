@@ -4,8 +4,8 @@
     "android": "2.2091"
   },
   "id": "local.nan-precision",
-  "name": "NaN Precision",
-  "version": "v0.5.0-beta.1",
+  "name": "Hairline",
+  "version": "v0.6.0-beta.1",
   "developer": "Local build",
   "description": "Frame windows, trajectories, NaNDL precision and a macro recorder, in the editor and in levels.",
   "dependencies": {
@@ -32,7 +32,7 @@
     },
     "counter": {
       "type": "bool",
-      "name": "NaN Counter",
+      "name": "Window Counter",
       "description": "Left side of the screen: inputs passed per window, precision so far and run time. Levels with only 0 and 1 frame timings get rows of half a frame, levels with nothing under 9 frames get rows from 9+ to 50+. Costs almost nothing.",
       "default": true
     },
@@ -113,7 +113,7 @@
     },
     "auto-send": {
       "type": "bool",
-      "name": "Auto Send to NaN GD",
+      "name": "Auto Analyse",
       "description": "Analyse a recording as soon as it is saved. Turn off on a slow phone if you only want macros: recording then uses much less memory.",
       "default": true
     },

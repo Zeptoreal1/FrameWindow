@@ -38,7 +38,7 @@ inline bool easy(std::vector<analysis::Window> const& all) { int n = 0; for (aut
 inline int rowOf(analysis::Window const& w, Style s) { double v = size(w, s); int i = 0; while (i < rows(s) && v > row(s, i).max + 1e-9) i++; return i; }
 // No timing works, not even the recorded one. If the game itself got through (`suspect`), the simulation is what is wrong,
 // and nothing is known about the window: that is unknown(), never "impossible".
-inline bool impossible(analysis::Window const& w) { return w.analysed && w.main < 0 && !w.suspect; }
+inline bool impossible(analysis::Window const& w) { return w.analysed && w.main < 0 && !w.suspect && !w.ended; }
 inline bool unknown(analysis::Window const& w) { return w.analysed && w.main < 0 && w.suspect; }
 inline Rgb colour(analysis::Window const& w, Style s, bool refined) {
     if (!w.analysed || w.main < 0) return kGrey;
@@ -54,6 +54,7 @@ inline std::string num(double v) { char b[24]; std::snprintf(b, sizeof b, v < 1 
 // "-" right behind the number: a release, otherwise it is a click. "~" other separate windows exist, "^" budget ran out (lower bound), "?" simulation disagrees with the game.
 inline std::string text(analysis::Window const& w, Style st, bool refined, bool release = false) {
     if (!w.analysed) return "";
+    if (w.ended) return ""; // the run stopped here, before its next input: there is nothing to measure against
     if (unknown(w)) return release ? "?-" : "?";
     std::string s = w.main < 0 ? "x" : sub(st) || refined ? num(w.width()) : std::to_string(w.ticks());
     if (release) s += "-";
@@ -85,7 +86,7 @@ inline std::vector<Line> relation(analysis::Vary const& v, Style st, bool refine
     return {{w("Ranges "), val(a), w(" to "), val(b)}, {w("across "), across}};
 }
 inline std::vector<Line> comment(analysis::Window const& w, Style st, bool refined, int maxShift, analysis::Vary const* v = nullptr) {
-    std::vector<Line> out; if (!w.analysed) return out;
+    std::vector<Line> out; if (!w.analysed || w.ended) return out;
     char b[96]; auto f = [&](char const* t, auto... a) { std::snprintf(b, sizeof b, t, a...); return std::string(b); };
     if (unknown(w)) return {{{"Could not work this one out", kSay}}, {{"(the game did something else)", kGrey}}};
     if (w.main < 0) {

@@ -19,7 +19,7 @@ struct Row { std::string left, right; bool on = false, dim = false; bool button 
 struct Model {
     Page page = Page::Results; bool editor = false;
     // results
-    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false, precise = true; float progress = 0;
+    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false; int accuracy = 1; bool deep = false; float progress = 0; // accuracy: quick, precise, max; deep: MAX is at work in the background
     std::string run, runInfo, value, unit; std::vector<std::pair<std::string, std::string>> facts; layout::Style style = layout::Style::Whole; std::vector<int> counts; std::string warning;
     // macros, inputs, suggestions: already cut to one page
     std::vector<Row> rows; int pageNo = 0, pages = 1, selected = -1; bool instant = false, autoSend = false; std::string empty, title, section, target; bool flag = false, dirty = false;
@@ -27,6 +27,7 @@ struct Model {
     bool markers = true, counter = true, comments = true, future = false, free = false, drift = true; std::string frames, size, screen, rate;
 };
 inline constexpr int kRows = 5;
+inline constexpr char const* kAccuracy[] = {"Quick", "Precise", "Max"};
 
 inline std::vector<Item> build(Model const& m) {
     std::vector<Item> o; constexpr float L = 12, R = kW - 12, mid = kW / 2;
@@ -61,7 +62,7 @@ inline std::vector<Item> build(Model const& m) {
         } else if (!m.haveResults) {
             box(mid, 114, R - L, 200); text(m.run, mid, 176, 360, 0.6f, Align::Centre, Look::Gold); text(m.runInfo, mid, 150, 360, 0.4f, Align::Centre, Look::Soft);
             if (m.busy) { text("Working out frame windows...", mid, 112, 360, 0.42f, Align::Centre); Item b{Kind::Bar, None, 0, mid, 88, 300, 8}; b.scale = m.progress; o.push_back(b); }
-            else { btn(Analyse, "Analyse", mid, 98, 190, 40, Look::Green); btn(Accuracy, m.precise ? "Accuracy: Precise" : "Accuracy: Quick", mid, 50, 170, 22, Look::Grey); }
+            else { btn(Analyse, "Analyse", mid, 98, 190, 40, Look::Green); btn(Accuracy, m.accuracy == 2 ? "Accuracy: Max" : m.accuracy ? "Accuracy: Precise" : "Accuracy: Quick", mid, 50, 170, 22, Look::Grey); }
         } else {
             box(108, 129, 192, 172); box(kW - 108, 129, 192, 172);
             text(m.run, 108, 205, 176, 0.32f, Align::Centre, Look::Soft); text(m.value, 108, 181, 176, 0.9f, Align::Centre, Look::Gold); text(m.unit, 108, 161, 176, 0.3f, Align::Centre, Look::Soft);
@@ -72,14 +73,14 @@ inline std::vector<Item> build(Model const& m) {
                 text(i < n ? layout::row(m.style, i).name : layout::wider(m.style), 224, y, 60, k, Align::Left, Look::Custom); o.back().c = c;
                 Item b{Kind::Bar, None, 1, 324, y, 74, std::min(8.f, h * .45f)}; b.scale = v / most; b.c = c; o.push_back(b); text(std::to_string(v), 402, y, 36, k, Align::Right, Look::Custom); o.back().c = c;
             }
-            if (m.busy) { Item b{Kind::Bar, None, 0, mid, 38, R - L, 3}; b.scale = m.progress; o.push_back(b); } else if (!m.warning.empty()) text(m.warning, mid, 38, 390, 0.26f, Align::Centre, Look::Gold);
-            strip({{Analyse, "Analyse again", Look::Green}, {Accuracy, m.precise ? "Precise" : "Quick", Look::Grey}, {GoMacros, "Macros", Look::Blue}, {Export, "Export", Look::Grey}}, 21, 24);
+            if (m.busy || m.deep) { Item b{Kind::Bar, None, 0, mid, m.deep && !m.busy ? 35.5f : 38.f, R - L, 3}; b.scale = m.progress; o.push_back(b); if (m.deep && !m.busy) { b.y = 35.5f; text(m.warning, mid, 41, 390, 0.24f, Align::Centre, Look::Gold); } } else if (!m.warning.empty()) text(m.warning, mid, 38, 390, 0.26f, Align::Centre, Look::Gold);
+            strip({{Analyse, "Analyse again", Look::Green}, {Accuracy, kAccuracy[m.accuracy], m.accuracy == 2 ? Look::Gold : Look::Grey}, {GoMacros, "Macros", Look::Blue}, {Export, "Export", Look::Grey}}, 21, 24);
         }
         break;
     case Page::Macros: {
         if (m.recording || m.playing) btn(Stop, "Stop", L + 40, 205, 80, 24, Look::Red); else if (m.editor) btn(Import, "Import", L + 40, 205, 80, 24, Look::Blue); else btn(Record, "Record", L + 40, 205, 80, 24, Look::Red);
         if (!m.editor || m.recording || m.playing) btn(Import, "Import", L + 119, 205, 70, 24, Look::Blue);
-        tog(Instant, "Instant checks", 223, 205, 98, m.instant); tog(AutoSend, "Auto send to NaN", 340, 205, 126, m.autoSend);
+        tog(Instant, "Instant checks", 223, 205, 98, m.instant); tog(AutoSend, "Auto analyse", 340, 205, 126, m.autoSend);
         list(189, PickRow); pager(49); if (m.selected >= 0) text(m.section, mid + 60, 49, 260, 0.28f, Align::Centre, Look::Soft);
         auto on = [&](Look k) { return m.selected >= 0 ? k : Look::Dark; };
         strip({{Play, "Play", m.editor ? Look::Dark : on(Look::Green)}, {AnalyseRow, "Analyse", on(Look::Blue)}, {Edit, "Edit", on(Look::Grey)}, {Rename, "Rename", on(Look::Grey)}, {Duplicate, "Copy", on(Look::Grey)}, {ExportRow, "Export", on(Look::Grey)}, {Delete, "Delete", on(Look::Red)}}, 21, 24); break;
@@ -96,7 +97,7 @@ inline std::vector<Item> build(Model const& m) {
     case Page::Options:
         box(108, 114, 192, 202); box(kW - 108, 114, 192, 202);
         { float y = 198; auto t = [&](Id id, char const* n, bool on) { tog(id, n, 108, y, 176, on); y -= 28; };
-          t(OptMarkers, "Markers and path", m.markers); t(OptCounter, "NaN counter", m.counter); t(OptComments, "Comments top right", m.comments); t(OptFuture, "Show inputs ahead", m.future); t(OptFree, "Show free releases", m.free); t(OptDrift, "Drift-proof playback", m.drift); }
+          t(OptMarkers, "Markers and path", m.markers); t(OptCounter, "Window counter", m.counter); t(OptComments, "Comments top right", m.comments); t(OptFuture, "Show inputs ahead", m.future); t(OptFree, "Show free releases", m.free); t(OptDrift, "Drift-proof playback", m.drift); }
         text("Frame style", kW - 108, 200, 176, 0.32f, Align::Centre, Look::Soft); btn(OptFrames, m.frames.c_str(), kW - 108, 180, 170, 24, Look::Blue);
         text("Marker size", kW - 108, 151, 176, 0.32f, Align::Centre, Look::Soft); btn(SizeMinus, "-", kW - 170, 130, 28, 24, Look::Grey); text(m.size, kW - 108, 130, 80, 0.42f, Align::Centre); btn(SizePlus, "+", kW - 46, 130, 28, 24, Look::Grey);
         text("Simulate FPS", kW - 108, 106, 176, 0.32f, Align::Centre, Look::Soft); btn(RateMinus, "-", kW - 170, 86, 28, 24, Look::Grey); text(m.screen, kW - 108, 86, 80, 0.38f, Align::Centre); btn(RatePlus, "+", kW - 46, 86, 28, 24, Look::Grey);

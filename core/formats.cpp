@@ -134,7 +134,7 @@ std::vector<uint8_t> writeGdr2(std::vector<sim::Event> const& ev, std::string co
     float dur = ev.empty() ? 0 : ev.back().tick / 240.f; uint32_t u; std::memcpy(&u, &dur, 4); be(u, 4);
     var(ver); double f = 240; uint64_t q; std::memcpy(&q, &f, 8); be(q, 8);
     bool plat = std::any_of(ev.begin(), ev.end(), [](auto& e) { return e.button != sim::kJump; }); // only then do inputs carry a button
-    var(0); var(0); var(0); var(plat); str("NaN Precision"); var(1); var(id); str(name); var(0); var(0);
+    var(0); var(0); var(0); var(plat); str("Hairline"); var(1); var(id); str(name); var(0); var(0);
     var(ev.size()); var(std::count_if(ev.begin(), ev.end(), [](auto& e) { return !e.p2; }));
     for (bool p2 : {false, true}) { int at = 0; for (auto& e : ev) if (e.p2 == p2) { uint64_t d = uint64_t(e.tick - at); var(plat ? d << 3 | uint64_t(e.button + 1) << 1 | uint64_t(e.down) : d << 1 | uint64_t(e.down)); at = e.tick; } }
     return o;
