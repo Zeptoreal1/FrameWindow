@@ -1,0 +1,119 @@
+#pragma once
+// The whole panel as data: what is on each page and where. The mod turns it into cocos nodes, the tests check that
+// nothing overlaps or leaves the panel, and the preview renderer draws the same list.
+#include "layout.hpp"
+#include "macro.hpp"
+namespace ui {
+inline constexpr float kW = 420, kH = 284;
+enum class Kind { Box, Button, Text, Toggle, Bar, Row };
+enum class Look { Green, Blue, Red, Grey, Dark, Gold, White, Soft, Custom };
+enum class Align { Left, Centre, Right };
+enum Id { None, TabResults, TabMacros, TabGoal, TabOptions, Record, Stop, Import, GoMacros, Analyse, Accuracy, Export, Instant, AutoSend,
+    PickRow, PagePrev, PageNext, Play, AnalyseRow, Edit, Rename, Duplicate, ExportRow, Delete,
+    Back, Save, Minus10, Minus1, Plus1, Plus10, Flip, Add, DelInput, Note, SetEnd, Rerecord,
+    Flag, GoalMinus, GoalPlus, Section, Suggest, Apply, ImportLevel,
+    OptMarkers, OptCounter, OptComments, OptFuture, OptFree, OptFrames, SizeMinus, SizePlus, OptDrift, RateMinus, RatePlus, More };
+struct Item { Kind kind; Id id = None; int arg = 0; float x, y, w, h; std::string s; Look look = Look::White; float scale = 0.4f; Align align = Align::Centre; layout::Rgb c{255, 255, 255}; bool on = false; };
+enum class Page { Results, Macros, Edit, Goal, Options };
+struct Row { std::string left, right; bool on = false, dim = false; bool button = false; };
+struct Model {
+    Page page = Page::Results; bool editor = false;
+    // results
+    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false, precise = true; float progress = 0;
+    std::string run, runInfo, value, unit; std::vector<std::pair<std::string, std::string>> facts; layout::Style style = layout::Style::Whole; std::vector<int> counts; std::string warning;
+    // macros, inputs, suggestions: already cut to one page
+    std::vector<Row> rows; int pageNo = 0, pages = 1, selected = -1; bool instant = false, autoSend = false; std::string empty, title, section, target; bool flag = false, dirty = false;
+    // options
+    bool markers = true, counter = true, comments = true, future = false, free = false, drift = true; std::string frames, size, screen, rate;
+};
+inline constexpr int kRows = 5;
+
+inline std::vector<Item> build(Model const& m) {
+    std::vector<Item> o; constexpr float L = 12, R = kW - 12, mid = kW / 2;
+    auto box = [&](float x, float y, float w, float h) { o.push_back({Kind::Box, None, 0, x, y, w, h}); };
+    auto btn = [&](Id id, char const* t, float x, float y, float w, float h, Look k, int arg = 0) { Item i{Kind::Button, id, arg, x, y, w, h, t, k}; i.scale = h >= 30 ? 0.6f : h >= 22 ? 0.4f : 0.34f; o.push_back(i); };
+    auto text = [&](std::string t, float x, float y, float w, float k, Align a = Align::Left, Look c = Look::White) { Item i{Kind::Text, None, 0, x, y, w, 32 * k, std::move(t), c, k, a}; o.push_back(i); };
+    auto tog = [&](Id id, char const* t, float x, float y, float w, bool on) { Item i{Kind::Toggle, id, 0, x, y, w, 22, t}; i.on = on; i.scale = 0.36f; o.push_back(i); };
+    auto pager = [&](float y) { if (m.pages < 2) return; btn(PagePrev, "<", L + 14, y, 26, 18, Look::Grey); text(std::to_string(m.pageNo + 1) + "/" + std::to_string(m.pages), L + 50, y, 40, 0.32f, Align::Centre, Look::Soft); btn(PageNext, ">", L + 86, y, 26, 18, Look::Grey); };
+    auto strip = [&](std::vector<std::tuple<Id, char const*, Look>> const& b, float y, float h) { float g = 4, w = (R - L - g * (b.size() - 1)) / b.size(); for (size_t i = 0; i < b.size(); i++) btn(std::get<0>(b[i]), std::get<1>(b[i]), L + w / 2 + i * (w + g), y, w, h, std::get<2>(b[i])); };
+    auto list = [&](float top, Id id) {
+        box(mid, top - kRows * 12.5f, R - L, kRows * 25 + 4);
+        if (m.rows.empty()) text(m.empty, mid, top - 62, 340, 0.38f, Align::Centre, Look::Soft);
+        for (size_t i = 0; i < m.rows.size() && i < size_t(kRows); i++) {
+            auto& r = m.rows[i]; float y = top - 12.5f - i * 25; Item a{Kind::Row, id, int(i), mid, y, R - L - 6, 23}; a.on = r.on; if (!r.button) o.push_back(a);
+            float rw = r.button ? 66 : 170; text(r.left, L + 9, y, r.button ? 310 : 205, r.button ? 0.3f : 0.38f, Align::Left, r.dim ? Look::Soft : Look::White); if (r.button) btn(Apply, "Apply", R - 36, y, 56, 19, Look::Blue, int(i)); else text(r.right, R - 9, y, rw, 0.3f, Align::Right, Look::Soft);
+        }
+    };
+    // tabs
+    if (m.page == Page::Edit) { btn(Back, "Back", 48, 232, 70, 22, Look::Grey); text(m.title, mid, 232, 220, 0.45f, Align::Centre, Look::Gold); btn(Save, "Save", kW - 48, 232, 70, 22, m.dirty ? Look::Green : Look::Grey); }
+    else {
+        std::vector<std::tuple<Id, char const*, Page>> t{{TabResults, "Results", Page::Results}, {TabMacros, "Macros", Page::Macros}}; if (m.editor) t.push_back({TabGoal, "Set Goal", Page::Goal}); t.push_back({TabOptions, "Options", Page::Options});
+        float g = 6, w = (R - L - g * (t.size() - 1)) / t.size(); for (size_t i = 0; i < t.size(); i++) btn(std::get<0>(t[i]), std::get<1>(t[i]), L + w / 2 + i * (w + g), 232, w, 22, std::get<2>(t[i]) == m.page ? Look::Green : Look::Grey);
+    }
+    switch (m.page) {
+    case Page::Results:
+        if (m.recording || m.playing) {
+            box(mid, 114, R - L, 200); text(m.recording ? "Recording" : "Playing macro", mid, 168, 340, 0.7f, Align::Centre, Look::Gold); text(m.runInfo, mid, 138, 340, 0.4f, Align::Centre); btn(Stop, m.recording ? "Stop and save" : "Stop", mid, 86, 190, 36, Look::Red);
+        } else if (!m.haveRun) {
+            box(mid, 114, R - L, 200); text("No run yet", mid, 176, 340, 0.8f, Align::Centre, Look::Gold);
+            text(m.editor ? "Playtest the level, pick a macro," : "Record yourself playing,", mid, 146, 370, 0.42f, Align::Centre); text(m.editor ? "or use Set Goal." : "or pick a saved macro.", mid, 129, 370, 0.42f, Align::Centre);
+            if (m.editor) btn(TabGoal, "Set Goal", 122, 78, 150, 36, Look::Green); else btn(Record, "Record", 122, 78, 150, 36, Look::Red); btn(GoMacros, "Macros", kW - 122, 78, 150, 36, Look::Blue);
+        } else if (!m.haveResults) {
+            box(mid, 114, R - L, 200); text(m.run, mid, 176, 360, 0.6f, Align::Centre, Look::Gold); text(m.runInfo, mid, 150, 360, 0.4f, Align::Centre, Look::Soft);
+            if (m.busy) { text("Working out frame windows...", mid, 112, 360, 0.42f, Align::Centre); Item b{Kind::Bar, None, 0, mid, 88, 300, 8}; b.scale = m.progress; o.push_back(b); }
+            else { btn(Analyse, "Analyse", mid, 98, 190, 40, Look::Green); btn(Accuracy, m.precise ? "Accuracy: Precise" : "Accuracy: Quick", mid, 50, 170, 22, Look::Grey); }
+        } else {
+            box(108, 129, 192, 172); box(kW - 108, 129, 192, 172);
+            text(m.run, 108, 205, 176, 0.32f, Align::Centre, Look::Soft); text(m.value, 108, 181, 176, 0.9f, Align::Centre, Look::Gold); text(m.unit, 108, 161, 176, 0.3f, Align::Centre, Look::Soft);
+            for (size_t i = 0; i < m.facts.size() && i < 6; i++) { float y = 143 - i * 16.f; text(m.facts[i].first, 20, y, 88, 0.32f, Align::Left, Look::Soft); text(m.facts[i].second, 196, y, 84, 0.32f, Align::Right); }
+            int n = layout::rows(m.style); float h = 164.f / (n + 1), most = 1; for (int c : m.counts) most = std::max(most, float(c));
+            for (int i = 0; i < layout::listed(m.style); i++) {
+                float y = 129 + 82 - h * (i + .5f), k = std::min(0.42f, h / 40); auto c = i < n ? layout::row(m.style, i).c : layout::kWide; int v = i < int(m.counts.size()) ? m.counts[i] : 0;
+                text(i < n ? layout::row(m.style, i).name : layout::wider(m.style), 224, y, 60, k, Align::Left, Look::Custom); o.back().c = c;
+                Item b{Kind::Bar, None, 1, 324, y, 74, std::min(8.f, h * .45f)}; b.scale = v / most; b.c = c; o.push_back(b); text(std::to_string(v), 402, y, 36, k, Align::Right, Look::Custom); o.back().c = c;
+            }
+            if (m.busy) { Item b{Kind::Bar, None, 0, mid, 38, R - L, 3}; b.scale = m.progress; o.push_back(b); } else if (!m.warning.empty()) text(m.warning, mid, 38, 390, 0.26f, Align::Centre, Look::Gold);
+            strip({{Analyse, "Analyse again", Look::Green}, {Accuracy, m.precise ? "Precise" : "Quick", Look::Grey}, {GoMacros, "Macros", Look::Blue}, {Export, "Export", Look::Grey}}, 21, 24);
+        }
+        break;
+    case Page::Macros: {
+        if (m.recording || m.playing) btn(Stop, "Stop", L + 40, 205, 80, 24, Look::Red); else if (m.editor) btn(Import, "Import", L + 40, 205, 80, 24, Look::Blue); else btn(Record, "Record", L + 40, 205, 80, 24, Look::Red);
+        if (!m.editor || m.recording || m.playing) btn(Import, "Import", L + 119, 205, 70, 24, Look::Blue);
+        tog(Instant, "Instant checks", 223, 205, 98, m.instant); tog(AutoSend, "Auto send to NaN", 340, 205, 126, m.autoSend);
+        list(189, PickRow); pager(49); if (m.selected >= 0) text(m.section, mid + 60, 49, 260, 0.28f, Align::Centre, Look::Soft);
+        auto on = [&](Look k) { return m.selected >= 0 ? k : Look::Dark; };
+        strip({{Play, "Play", m.editor ? Look::Dark : on(Look::Green)}, {AnalyseRow, "Analyse", on(Look::Blue)}, {Edit, "Edit", on(Look::Grey)}, {Rename, "Rename", on(Look::Grey)}, {Duplicate, "Copy", on(Look::Grey)}, {ExportRow, "Export", on(Look::Grey)}, {Delete, "Delete", on(Look::Red)}}, 21, 24); break;
+    }
+    case Page::Edit:
+        list(214, PickRow); pager(72); text(m.section, 262, 72, 170, 0.3f, Align::Centre, Look::Soft); btn(SetEnd, "Set end", kW - 40, 72, 56, 18, Look::Grey);
+        strip({{Minus10, "-10", Look::Grey}, {Minus1, "-1", Look::Grey}, {Plus1, "+1", Look::Grey}, {Plus10, "+10", Look::Grey}, {Flip, "Flip", Look::Grey}}, 47, 24);
+        strip({{Add, "Add", Look::Green}, {DelInput, "Delete", Look::Red}, {Note, "Comment", Look::Blue}, {Rerecord, "Re-record", m.editor ? Look::Dark : Look::Red}}, 20, 24); break;
+    case Page::Goal:
+        btn(Flag, m.flag ? "Remove flag" : "Place flag", L + 55, 205, 110, 24, m.flag ? Look::Red : Look::Green); text("Target", 186, 205, 50, 0.34f, Align::Centre, Look::Soft);
+        btn(GoalMinus, "-", 226, 205, 24, 24, Look::Grey); text(m.target, 278, 205, 72, 0.38f); o.back().align = Align::Centre; btn(GoalPlus, "+", 330, 205, 24, 24, Look::Grey); btn(Suggest, "Suggest", 377, 205, 62, 24, Look::Green);
+        list(189, None); pager(49); text(m.section, mid + 60, 49, 260, 0.28f, Align::Centre, Look::Soft);
+        strip({{Section, "Use selection", Look::Grey}, {ImportLevel, "Import .gmd", Look::Grey}}, 21, 24); break;
+    case Page::Options:
+        box(108, 114, 192, 202); box(kW - 108, 114, 192, 202);
+        { float y = 198; auto t = [&](Id id, char const* n, bool on) { tog(id, n, 108, y, 176, on); y -= 28; };
+          t(OptMarkers, "Markers and path", m.markers); t(OptCounter, "NaN counter", m.counter); t(OptComments, "Comments top right", m.comments); t(OptFuture, "Show inputs ahead", m.future); t(OptFree, "Show free releases", m.free); t(OptDrift, "Drift-proof playback", m.drift); }
+        text("Frame style", kW - 108, 200, 176, 0.32f, Align::Centre, Look::Soft); btn(OptFrames, m.frames.c_str(), kW - 108, 180, 170, 24, Look::Blue);
+        text("Marker size", kW - 108, 151, 176, 0.32f, Align::Centre, Look::Soft); btn(SizeMinus, "-", kW - 170, 130, 28, 24, Look::Grey); text(m.size, kW - 108, 130, 80, 0.42f, Align::Centre); btn(SizePlus, "+", kW - 46, 130, 28, 24, Look::Grey);
+        text("Simulate FPS", kW - 108, 106, 176, 0.32f, Align::Centre, Look::Soft); btn(RateMinus, "-", kW - 170, 86, 28, 24, Look::Grey); text(m.screen, kW - 108, 86, 80, 0.38f, Align::Centre); btn(RatePlus, "+", kW - 46, 86, 28, 24, Look::Grey);
+        text(m.rate, kW - 108, 66, 176, 0.28f, Align::Centre); text("Hold any button for help", kW - 108, 53, 176, 0.24f, Align::Centre, Look::Soft); btn(More, "More settings", kW - 108, 34, 170, 22, Look::Grey); break;
+    }
+    return o;
+}
+
+// Finds room for a w x h button near (x, y): the closest spot that is on screen and touches nothing already there.
+struct Rect { float x, y, w, h; }; // centre, size
+inline bool overlap(Rect const& a, Rect const& b) { return std::abs(a.x - b.x) * 2 < a.w + b.w && std::abs(a.y - b.y) * 2 < a.h + b.h; }
+inline Rect freeSpot(float x, float y, float w, float h, float W, float H, float margin, std::vector<Rect> const& taken) {
+    Rect best{std::clamp(x, w / 2 + margin, W - w / 2 - margin), std::clamp(y, h / 2 + margin, H - h / 2 - margin), w, h}; Rect home = best; float cost = 1e9;
+    for (float py = h / 2 + margin; py <= H - h / 2 - margin; py += 4) for (float px = w / 2 + margin; px <= W - w / 2 - margin; px += 4) {
+        Rect r{px, py, w, h}; float d = std::abs(px - home.x) + 1.6f * std::abs(py - home.y); if (d >= cost) continue;
+        Rect pad{px, py, w + 4, h + 4}; bool hit = false; for (auto& t : taken) if (overlap(pad, t)) { hit = true; break; } if (!hit) { cost = d; best = r; }
+    }
+    bool ok = true; for (auto& t : taken) if (overlap({home.x, home.y, w + 4, h + 4}, t)) ok = false; return ok ? home : best;
+}
+}

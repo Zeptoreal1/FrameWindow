@@ -1,0 +1,287 @@
+{
+  "geode": "6.2.0",
+  "gd": {
+    "android": "2.2091"
+  },
+  "id": "local.nan-precision",
+  "name": "NaN Precision",
+  "version": "v0.5.0-beta.1",
+  "developer": "Local build",
+  "description": "Frame windows, trajectories, NaNDL precision and a macro recorder, in the editor and in levels.",
+  "dependencies": {
+    "geode.node-ids": ">=v1.23.3"
+  },
+  "resources": {
+    "sprites": [
+      "resources/*.png"
+    ],
+    "files": [
+      "resources/*.ogg"
+    ]
+  },
+  "settings": {
+    "t-overlay": {
+      "type": "title",
+      "name": "Display"
+    },
+    "overlay": {
+      "type": "bool",
+      "name": "Analysis Overlay",
+      "description": "The line of the run, with a ring and a number at every input. <cy>-</c> behind the number means release, no sign means click. Turn it off if a very busy level stutters. Measured windows stay the same.",
+      "default": true
+    },
+    "counter": {
+      "type": "bool",
+      "name": "NaN Counter",
+      "description": "Left side of the screen: inputs passed per window, precision so far and run time. Levels with only 0 and 1 frame timings get rows of half a frame, levels with nothing under 9 frames get rows from 9+ to 50+. Costs almost nothing.",
+      "default": true
+    },
+    "show-future": {
+      "type": "bool",
+      "name": "Show Upcoming Inputs",
+      "description": "In levels, also show markers <cy>ahead</c> of the player. Good for learning a run. Off by default so timings are not revealed.",
+      "default": false
+    },
+    "comments": {
+      "type": "bool",
+      "name": "Comments",
+      "description": "Notes top right: the hardest input, hard streaks, split and impossible windows, how a window changes with the input before, and your own comments from the macro editor.",
+      "default": true
+    },
+    "sounds": {
+      "type": "string",
+      "name": "Sounds",
+      "description": "A bell when an analysed input goes by, higher for smaller windows, and a buzzer for an impossible one (x). An input the mod could not work out (?) stays silent. <cg>Hard inputs</c>: 3 frames or less. Needs an analysed run. No effect on accuracy.",
+      "default": "Hard inputs",
+      "one-of": [
+        "Off",
+        "Hard inputs",
+        "Every input"
+      ]
+    },
+    "frame-style": {
+      "type": "string",
+      "name": "Frame Style",
+      "description": "<cg>Whole frames</c>: 1, 2, 3, 4, 5-6... at 240 a second, for vanilla. <cp>Sub-frame (CBF)</c>: 0-1, 1-2... for Click Between Frames; analysis takes longer. <cy>Auto</c> (recommended) picks for you, with half-frame rows when every window is under 2 frames and 9+ to 50+ when none is under 9.",
+      "default": "Auto",
+      "one-of": [
+        "Auto",
+        "Whole frames",
+        "Sub-frame (CBF)"
+      ]
+    },
+    "screen-hz": {
+      "type": "int",
+      "name": "Simulate FPS",
+      "description": "Shows how many windows are <cp>shorter than one frame</c> at this frame rate, for a game or screen that takes inputs once per frame. 0 = Auto, your phone's own rate. Windows and precision stay the same.",
+      "default": 0,
+      "min": 0,
+      "max": 1000
+    },
+    "refined": {
+      "type": "bool",
+      "name": "Sub-Tick Numbers",
+      "description": "Show the <cy>estimated</c> fraction (5.3) instead of the <cg>measured</c> frame count (5). Display only: the formula uses the setting <cy>Use Sub-Tick In Precision</c>.",
+      "default": true
+    },
+    "show-open": {
+      "type": "bool",
+      "name": "Show Unrestricted Releases",
+      "description": "Also mark releases that can happen at any time in the search range. They never count. Leave off for a cleaner screen.",
+      "default": false
+    },
+    "marker-scale": {
+      "type": "float",
+      "name": "Marker Size",
+      "default": 1.0,
+      "min": 0.5,
+      "max": 2.5,
+      "control": {
+        "slider-step": 0.05
+      },
+      "description": "Size of rings and numbers. 1 is normal, 1.3 to 1.6 is easier to read on a phone. No effect on speed."
+    },
+    "t-macro": {
+      "type": "title",
+      "name": "Macros and Practice"
+    },
+    "instant-checkpoints": {
+      "type": "bool",
+      "name": "Instant Checkpoints",
+      "description": "Every press of the checkpoint button places one, with no cooldown. Recommended when recording in practice. Many checkpoints in a huge level use more memory.",
+      "default": false
+    },
+    "auto-send": {
+      "type": "bool",
+      "name": "Auto Send to NaN GD",
+      "description": "Analyse a recording as soon as it is saved. Turn off on a slow phone if you only want macros: recording then uses much less memory.",
+      "default": true
+    },
+    "drift-fix": {
+      "type": "bool",
+      "name": "Drift-Proof Playback",
+      "description": "Compares playback with the recording every 4 steps and cancels tiny differences. Keep it <cg>on</c>. Differences over 4 units are reported with percent and tick, not hidden. Imported files without saved positions have nothing to compare with.",
+      "default": true
+    },
+    "t-sim": {
+      "type": "title",
+      "name": "Simulation"
+    },
+    "max-shift": {
+      "type": "int",
+      "name": "Search Range (ticks)",
+      "description": "How far each input is moved earlier and later; a window reaching the end shows as \"or more\". <cg>24</c> is recommended. Higher is slower and only helps very easy inputs; 12 is quick on a slow phone.",
+      "default": 24,
+      "min": 6,
+      "max": 60
+    },
+    "lookahead": {
+      "type": "int",
+      "name": "Precise: Inputs Re-Timed",
+      "description": "Precise only: how many following inputs may be re-timed to save a shifted one. <cg>3</c> is recommended. 4 or 5 can find slightly bigger windows but takes several times longer.",
+      "default": 3,
+      "min": 2,
+      "max": 5
+    },
+    "adjust": {
+      "type": "int",
+      "name": "Precise: Re-Time Range (ticks)",
+      "default": 5,
+      "min": 0,
+      "max": 12,
+      "description": "Precise only: how far those following inputs may move. <cg>5</c> is recommended. 0 makes Precise behave like a strict replay. Higher is slower."
+    },
+    "refine": {
+      "type": "int",
+      "name": "Boundary Refinement Steps",
+      "default": 8,
+      "min": 0,
+      "max": 14,
+      "description": "How finely the edges of a window are measured when fractions are shown. <cg>8</c> is recommended, 0 turns it off. More steps cost a little time; whole-frame counts do not change."
+    },
+    "budget": {
+      "type": "int",
+      "name": "Budget Per Timing (ticks)",
+      "description": "Most simulated steps spent on one tested timing. Lower is faster, but results that hit it are marked ^ and may be too small. <cg>60000</c> is recommended, 20000 for quick checks on a slow phone.",
+      "default": 60000,
+      "min": 1000,
+      "max": 500000
+    },
+    "calc-refined": {
+      "type": "bool",
+      "name": "Use Sub-Tick In Precision",
+      "description": "Put the estimated fractions into the NaNDL formula instead of measured whole frames. Leave <cy>off</c> to compare with other people's vanilla results; turn on for CBF.",
+      "default": false
+    },
+    "replay-speed": {
+      "type": "float",
+      "name": "Analysis Replay Speed",
+      "description": "Speed of the replay when you press Analyse in a level. <cg>2</c> is recommended. If the game stutters, use 1; faster does not change the result.",
+      "default": 2.0,
+      "min": 0.5,
+      "max": 8.0,
+      "control": {
+        "slider-step": 0.5
+      }
+    },
+    "t-calc": {
+      "type": "title",
+      "name": "NaNDL Formula"
+    },
+    "target-hours": {
+      "type": "float",
+      "name": "Target Time (hours)",
+      "default": 24.0,
+      "min": 0.01,
+      "max": 100000.0,
+      "control": {
+        "slider": false
+      },
+      "description": "NaNDL: precision is the skill at which beating the level takes this long on average. <cg>24</c> is the calculator's default. Change it only if you compare with a result that used another value."
+    },
+    "game-fps": {
+      "type": "float",
+      "name": "Game FPS",
+      "default": 240.0,
+      "min": 1.0,
+      "max": 100000.0,
+      "control": {
+        "slider": false
+      },
+      "description": "NaNDL: the frame rate that input timings are counted in. Keep <cg>240</c>, the game's own step rate. Other values make the precision wrong for this mod's windows."
+    },
+    "window-fps": {
+      "type": "float",
+      "name": "Window FPS",
+      "default": 240.0,
+      "min": 1.0,
+      "max": 100000.0,
+      "control": {
+        "slider": false
+      },
+      "description": "NaNDL: the frame rate that windows are counted in. Keep <cg>240</c>. Other values make the precision wrong for this mod's windows."
+    },
+    "respawn": {
+      "type": "float",
+      "name": "Respawn Time (s)",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 60.0,
+      "control": {
+        "slider": false
+      },
+      "description": "NaNDL: seconds lost after each death. 0 is the calculator's default; about 1 is closer to normal play. Higher gives a higher precision."
+    },
+    "use-kt": {
+      "type": "bool",
+      "name": "Nerves",
+      "default": false,
+      "description": "NaNDL: makes later inputs harder, for nerves. Off is the calculator's default. Only compare results that use the same choice."
+    },
+    "kt": {
+      "type": "float",
+      "name": "Nerve Constant (kt)",
+      "default": 0.0016520833717346,
+      "min": 0.0,
+      "max": 1.0,
+      "control": {
+        "slider": false
+      },
+      "description": "How strong nerves are. Used only when <cy>Nerves</c> is on. The default comes from the NaNDL calculator."
+    },
+    "use-ku": {
+      "type": "bool",
+      "name": "Fatigue",
+      "default": false,
+      "description": "NaNDL: makes inputs harder the more you have done, for fatigue. Off is the calculator's default. Only compare results that use the same choice."
+    },
+    "ku": {
+      "type": "float",
+      "name": "Fatigue Constant (ku)",
+      "default": 0.0002727763242154,
+      "min": 0.0,
+      "max": 1.0,
+      "control": {
+        "slider": false
+      },
+      "description": "How strong fatigue is. Used only when <cy>Fatigue</c> is on. The default comes from the NaNDL calculator."
+    },
+    "use-kc": {
+      "type": "bool",
+      "name": "CPS (experimental)",
+      "default": false,
+      "description": "NaNDL: makes fast clicking harder. Experimental in the calculator too, so leave it off for numbers you share."
+    },
+    "kc": {
+      "type": "float",
+      "name": "CPS Constant (kc, experimental)",
+      "default": 0.2784421686721826,
+      "min": 0.0,
+      "max": 5.0,
+      "control": {
+        "slider": false
+      },
+      "description": "How strong the clicking speed counts. Used only when <cy>CPS</c> is on. The default comes from the NaNDL calculator."
+    }
+  }
+}

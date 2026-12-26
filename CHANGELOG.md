@@ -1,0 +1,67 @@
+# v0.5.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only; v0.3 and v0.4 have been seen running in the game.
+
+## Fixed
+- **Slopes were read upside down.** The solid half of every slope taken from the game was swapped, so its walls stood in the wrong place.
+  This caused most `?`, false `x` and far too large windows (such as `48.0+?`) in corridors built from slopes. It was wrong in every earlier version.
+- **Rotated and scaled objects:** objects turned or resized by triggers kept the hitbox they had at the start. The recording now follows it.
+- **Dash orbs** mirrored by turning them sent the player the wrong way.
+- **Portals:** wave and swing portals, and starting as either, do nothing in a platformer.
+- **Size portals:** the old hitbox stays until the player next moves, while on the ground.
+- **Squeezing** between two blocks now follows the level's own setting.
+- **Object order:** objects at multiples of 100 units were checked in the wrong order, and objects reached by a jump in the middle of a step were missed.
+- **Recording:** an input is recorded when the player really receives it. Other mods that hold inputs back no longer shift it.
+- Where the simulation differs from the game and finds no end to a window, only `?` is shown and the input is left out of the counts.
+
+## Added
+- Top right: ms and Hz light up with every input and then fade; notes for the hardest input, runs of hard inputs, and how the input before changes the window.
+- **Simulate FPS** (Options): how many inputs a chosen frame rate can miss.
+- `tests/compare_gdsolver.cpp`: compares this simulator with gdsolver's step by step in random levels.
+
+Macros recorded before can be analysed again; record again if you used a mod that delays inputs.
+
+# v0.4.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only; v0.3 has been seen running in the game.
+
+## Fixed
+- **Macros recorded with Click Between Frames:** playback pressed at the start of a step instead of the exact point inside it. The analysis
+  used the exact point, so the two disagreed. Playback now splits the step at the click.
+- **Portals at a teleport's exit** were treated as already used when a recorded run was analysed.
+- **`?` and `x`:** recorded steps are now compared one by one with the simulation, instead of comparing positions much later. A small
+  difference no longer marks everything after it. Objects the run went through alive no longer count as deadly; those windows get `?`.
+
+## Added
+- Triggers set off by other triggers, teleport triggers, teleports with several exits, and time warp.
+- Counter rows 9+ to 50+, chosen by itself when nothing in a level is under nine frames. Windows are then measured up to 60 frames each way.
+- `-` behind a number means release.
+- Export lists every step where the game and the simulation differ, with the object involved.
+
+Older macros open as before. Record again to get the exits of random teleports.
+
+# v0.3.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. Tested in simulation only; not yet run inside Geometry Dash.
+
+## Fixed
+- **Editor NaN button:** the Quick / Precise / Set Goal menu was built but never added to the editor (the line sat behind a comment). It
+  opens now, gets touches before the editor does, closes cleanly, and hides during playtests.
+- **Macros dying after a pause:** pausing lets go of every button without reporting it. Recordings missed that release, and playback lost
+  buttons it should have held. Both are handled.
+- **Off-by-some-ticks playback:** steps in which the game does not move (after a pause or respawn) were counted as physics ticks.
+- **Random triggers:** the game picks a new random seed on every attempt. The seed is now saved with a macro and set again for playback.
+- **Checkpoints while recording:** restore exact position, speed, tick and random state; an old distance check could throw this away.
+- **Drift-proof playback** (still on by default): compares every 4 ticks as well as at every input; touches nothing if already exact; cancels
+  up to 4 units; anything more, or a different mode, speed, size, gravity or direction, is reported once with percent and tick.
+- **End of playback:** stops when the recording ends, lets go of held buttons, and does not restart. A completed level ends normally in
+  test mode. The game's own delayed respawn and the mod's reset can no longer both fire.
+- **Analysis:** inputs made right after a pause were stored one step too late in the state the analysis starts from.
+
+## Added
+- Teleport orbs, gravity triggers, force blocks, reversed and rotated gameplay, and platformer (left/right are recorded and edited too).
+- Bell for hard inputs, buzzer for impossible ones. Setting: Sounds.
+- Half-frame counter rows (0-0.5, 0.5-1, 1-1.5, 1.5-2) when every timing in a level is under two frames.
+- Hold any button for an explanation; every setting has a full description.
+
+Old macros and settings keep working. Macros saved by this version do not open in v0.2.
