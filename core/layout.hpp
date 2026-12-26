@@ -88,7 +88,7 @@ inline std::vector<Line> relation(analysis::Vary const& v, Style st, bool refine
 inline std::vector<Line> comment(analysis::Window const& w, Style st, bool refined, int maxShift, analysis::Vary const* v = nullptr) {
     std::vector<Line> out; if (!w.analysed || w.ended) return out;
     char b[96]; auto f = [&](char const* t, auto... a) { std::snprintf(b, sizeof b, t, a...); return std::string(b); };
-    if (unknown(w)) return {{{"Could not work this one out", kSay}}, {{"(the game did something else)", kGrey}}};
+    if (unknown(w)) return {{{"Could not work this one out", kSay}}, {{w.parted ? f("(game differs at frame %d)", w.parted) : std::string("(the game did something else)"), kGrey}}};
     if (w.main < 0) {
         if (w.incomplete) return {{{"Too complex to be sure", kSay}}};
         if (w.parts.empty()) return {{{"This input", kSay}}, {{"is ", kSay}, {"IMPOSSIBLE", kGrey}}, {{f("(%d frames each way tested)", maxShift), kGrey}}};

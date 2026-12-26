@@ -8,28 +8,35 @@ int bucket(int n) { return n <= 1 ? 0 : n == 2 ? 1 : n == 3 ? 2 : n == 4 ? 3 : n
 static uint16_t traits(sim::Player const& p) { return uint16_t(int(p.mode) | p.speed << 3 | p.flip << 6 | p.mini << 7 | p.left << 8 | p.side << 9 | p.dash << 10 | p.dead << 11); }
 // The game changes its speed at the end of a drawn frame. The recording knows when that was.
 static void warp(State& s, std::vector<State> const& tr) { size_t q = size_t(s.tick - tr.front().tick); if (s.tick >= tr.front().tick && q < tr.size() && tr[q].warp != s.warp && std::abs(s.p[0].x - tr[q].p[0].x) < 12) { s.warp = tr[q].warp; s.nextWarp = -1; } }
-// Where the game is known to differ from the rules, a timing that comes by the same place gets what the game did there.
-void Analyzer::learn(State& s) const {
+// Where the flying modes' floor and ceiling are is the level's affair (portals, camera), the same for every timing: taken from the recording.
+void Analyzer::band(State& s) const {
+    size_t q = size_t(s.tick - trace->front().tick); if (s.dead() || s.tick < trace->front().tick || q >= trace->size()) return; auto& g = (*trace)[q]; if (g.dual != s.dual) return;
+    for (int i = 0; i < (s.dual ? 2 : 1); i++) if (auto& p = s.p[i]; !g.p[i].dead && p.mode == g.p[i].mode && std::abs(p.x - g.p[i].x) < 12) { p.floorY = g.p[i].floorY; p.ceilY = g.p[i].ceilY; }
+}
+// Where the game is known to differ from the rules, a timing that comes by the same place gets what the game did there. `clicked`: the button changed in this step.
+void Analyzer::learn(State& s, bool clicked) const {
     auto e = check->find(s.tick); if (!e || s.dead() || size_t(s.tick - trace->front().tick) >= trace->size()) return; auto& g = (*trace)[s.tick - trace->front().tick]; if (g.dead()) return;
     for (int i = 0; i < (s.dual && g.dual ? 2 : 1); i++) {
-        auto& p = s.p[i]; auto& q = g.p[i]; if (std::abs(p.x + e->dx[i] - q.x) > 12 || std::abs(p.y + e->dy[i] - q.y) > 60 || traits(p) != e->was[i]) continue;
-        if (e->input && e->real) continue; // the answer to a click: another timing does not click here
-        p.x += e->dx[i]; p.y += e->dy[i]; p.vy += e->dvy[i]; if (e->was[i] == traits(q)) continue;
+        auto& p = s.p[i]; auto& q = g.p[i]; if (std::abs(p.x + e->dx[i] - q.x) > 12 || std::abs(p.y + e->dy[i] - q.y) > 60) continue; // not there at that moment
+        if (traits(p) == traits(q) && e->was[i] != traits(q)) continue; // it has happened to this one already
+        if (traits(p) != e->was[i] || (e->input && e->real && !clicked)) { if (e->real) doubt = s.tick; continue; } // the answer to a click is not known for one that does not click here
+        double was = q.vy - e->dvy[i], part = was != 0 ? q.vy / was : 0; // turning gravity over takes a share of the speed, not a fixed amount
+        p.x += e->dx[i]; p.y += e->dy[i]; if (p.flip != q.flip && part > 0 && part < 1) p.vy *= part; else p.vy += e->dvy[i]; if (e->was[i] == traits(q)) continue;
         p.mode = q.mode; p.speed = q.speed; p.flip = q.flip; p.flipAt = q.flipAt; p.modeAt = q.modeAt; p.mini = q.mini; p.left = q.left; p.side = q.side; p.floorY = q.floorY; p.ceilY = q.ceilY; p.gravMod = q.gravMod;
         if (!q.dash) p.dash = false;
     }
 }
-bool Analyzer::slipped(int from, int to) const {
+Slip const* Analyzer::ghosted(int from, int to) const { // something that should kill and did not: what ends a window there is not known
     auto i = std::lower_bound(check->slips.begin(), check->slips.end(), from, [](Slip const& s, int t) { return s.tick <= t; });
-    double sum = 0; for (; i != check->slips.end() && i->tick <= to; ++i) { if (i->real) return true; for (int q = 0; q < 2; q++) sum += std::abs(i->dx[q]) + std::abs(i->dy[q]); if (sum > 2) return true; } // or many small ones
-    return false;
+    for (; i != check->slips.end() && i->tick <= to; ++i) if (i->ghost) return &*i;
+    return nullptr;
 }
 // Runs up to (not through) tick `to`, applying events ev[k..] as they come due.
 State Analyzer::advance(State s, std::vector<Event> const& ev, size_t& k, int to, int* left) {
     while (s.tick < to && !s.dead()) {
         if (left && --*left < 0) break;
         simulated++; if (trace) warp(s, *trace);
-        int t = s.tick; double done = 0;
+        int t = s.tick; double done = 0; size_t k0 = k;
         while (k < ev.size() && ev[k].tick <= t) {
             double f = std::clamp(ev[k].frac, 0.0, 0.999);
             if (f > done) { sim::step(s, lv->world, f - done); done = f; }
@@ -37,7 +44,7 @@ State Analyzer::advance(State s, std::vector<Event> const& ev, size_t& k, int to
         }
         if (done > 0) { sim::step(s, lv->world, 1 - done); s.tick = t + 1; }
         else sim::step(s, lv->world);
-        if (check) learn(s);
+        if (check) band(s), learn(s, k > k0);
         for (int i = 0; i < (s.dual ? 2 : 1); i++) { seenL = std::min(seenL, float(s.p[i].x)); seenH = std::max(seenH, float(s.p[i].x)); }
     }
     return s;
@@ -155,11 +162,12 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
         std::vector<Event> tail(ev.begin() + k, ev.end());
         ev[k].tick = t; if (P.fine > 0) { ev[k].frac = std::max(0.0, T - t); if (ev[k].frac < 1e-6) ev[k].frac = 0; } else if (d != 0) ev[k].frac = 0;
         if (d != 0 || shift != 0) { inOrder(ev, k, lv->twoPlayer); byTime(ev, k); }
-        size_t q = k;
+        size_t q = k; int held = doubt; // a way that was given up says nothing about the one that works
         State n = advance(s, ev, q, t + 1, &left);
         Verdict v = left < 0 ? Unknown : n.dead() ? (killer = n.p[n.p[0].dead ? 0 : 1].killer, Dies) : search(r, n, ev, q, depth - 1, std::max(end, t + P.tail), left, killer, reach);
         std::copy(tail.begin(), tail.end(), ev.begin() + k);
         if (v == Lives) return Lives;
+        if (v == Dies && a) doubt = held;
         if (a == 0) firstKill = killer;
         if (v == Unknown) { unk = true; break; }
         if (cancelled && cancelled()) return Unknown;
@@ -169,7 +177,7 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
 }
 
 Analyzer::Verdict Analyzer::viable(Report const& r, int i, double off, uint32_t& killer, int& reach) {
-    shift = off; double t = r.events[i].tick + r.events[i].frac + off; int ti = int(std::floor(t + 1e-9));
+    shift = off; doubt = 0; double t = r.events[i].tick + r.events[i].frac + off; int ti = int(std::floor(t + 1e-9));
     int begin = std::max(lv->start.tick, std::min(ti, r.events[i].tick));
     State s = at(r, begin);
     int left = P.budget;
@@ -200,15 +208,15 @@ Window Analyzer::window(Report const& r, int i) {
     }
     w.from = e.tick + lo - 1; w.to = e.tick;
     // whole ticks first; with sub-tick input also the space between, but only where the answer could change
-    struct Try { double off; Verdict v; uint32_t kill; };
+    struct Try { double off; Verdict v; uint32_t kill; int doubt = 0; };
     std::vector<Try> T;
     for (int d = lo; d <= hi; d++) {
         if (cancelled && cancelled()) { w.analysed = false; return w; }
-        Try t{double(d), Dies, 0}; t.v = viable(r, i, d, t.kill, w.to); T.push_back(t);
+        Try t{double(d), Dies, 0}; t.v = viable(r, i, d, t.kill, w.to); t.doubt = doubt; T.push_back(t);
     }
     if (P.reach > P.maxShift) { // still open at the end of the range: follow it until it closes
         int stop = lo > -P.maxShift ? lo : -P.reach; for (int j = i - 1; j >= 0; j--) if (sameKey(r.events[j], e, lv->twoPlayer)) { stop = std::max(stop, r.events[j].tick + 1 - e.tick); break; }
-        stop = std::max(stop, base - e.tick); auto more = [&](int d) { Try t{double(d), Dies, 0}; t.v = viable(r, i, d, t.kill, w.to); return t; };
+        stop = std::max(stop, base - e.tick); auto more = [&](int d) { Try t{double(d), Dies, 0}; t.v = viable(r, i, d, t.kill, w.to); t.doubt = doubt; return t; };
         bool whole = true; for (auto& t : T) if (t.off <= 0 && t.v != Lives) whole = false;
         while (whole && !T.empty() && T.front().v == Lives && lo > stop) { if (cancelled && cancelled()) { w.analysed = false; return w; } T.insert(T.begin(), more(--lo)); }
         whole = true; for (auto& t : T) if (t.off >= 0 && t.v != Lives) whole = false;
@@ -222,7 +230,7 @@ Window Analyzer::window(Report const& r, int i) {
             if (q + 1 == T.size() || std::abs(T[q].off + 0.5) > 4.5 || (T[q].v == Lives && T[q + 1].v == Lives)) continue;
             for (int f = 1; f < P.fine; f++) {
                 if (cancelled && cancelled()) { w.analysed = false; return w; }
-                Try t{T[q].off + double(f) / P.fine, Dies, 0}; t.v = viable(r, i, t.off, t.kill, w.to); all.push_back(t);
+                Try t{T[q].off + double(f) / P.fine, Dies, 0}; t.v = viable(r, i, t.off, t.kill, w.to); t.doubt = doubt; all.push_back(t);
             }
         }
         T = std::move(all);
@@ -242,7 +250,7 @@ Window Analyzer::window(Report const& r, int i) {
         in.rlo = a > 0 && P.refine > 0 ? edge(T[a].off, T[a - 1].off) : T[a].off - out;
         in.rhi = b + 1 < n && P.refine > 0 ? edge(T[b].off, T[b + 1].off) : T[b].off + out;
         if (T[a].off <= 0 && T[b].off >= 0) {
-            w.main = int(w.parts.size());
+            w.main = int(w.parts.size()); for (size_t q = a ? a - 1 : a; q < n && q <= b + 1; q++) if (T[q].doubt && !w.parted) w.parted = T[q].doubt; // one of the timings this rests on
             w.capLo = a == 0; w.capHi = b == n - 1;
             if (a > 0) w.killLo = T[a - 1].kill;
             if (b + 1 < n) w.killHi = T[b + 1].kill;
@@ -256,7 +264,7 @@ Window Analyzer::window(Report const& r, int i) {
     auto vague = [&](Window& v) { v.suspect |= unsteady; if (v.main >= 0 || v.suspect) v.ended = false; if (v.suspect && (v.capLo || v.capHi)) v.main = -1; };
     if (trace && !alone && w.from < trace->back().tick) { // does the simulator reproduce the game's own path here?
         bool beyond = trace->back().tick >= w.to && !trace->back().dead(); // the game got past this input, so its timing does work
-        if (check) { w.suspect = slipped(w.from, std::min(w.to, lastSeen)) || (w.main < 0 && !w.incomplete && beyond); return vague(w), w; }
+        if (check) { if (auto* e = ghosted(w.from, std::min(w.to, lastSeen))) w.parted = e->tick; w.suspect = w.parted || (w.main < 0 && !w.incomplete && beyond); if (w.suspect && !w.parted) for (auto& e : check->slips) if (e.real && e.tick > w.from && e.tick <= w.to) { w.parted = e.tick; break; } return vague(w), w; }
         State s = at(r, w.from); size_t k = firstAt(r.events, s.tick);
         int stop = std::max(w.from, std::min(w.to, lastSeen));
         s = advance(s, r.events, k, stop, nullptr);
@@ -346,24 +354,25 @@ Check follow(World& w, std::vector<State>& tr, std::vector<Event> const& ev, boo
             if (!s.dead() || g.dead()) break;
             // The game went through this alive, from this very position: it cannot be deadly here, whatever its hitbox says.
             auto o = const_cast<sim::Obj*>(w.find(s.p[s.p[0].dead ? 0 : 1].killer)); if (!o || o->flags & sim::kGhost) break;
-            o->flags |= sim::kGhost; e.by = o->id; e.real = true; e.what = "went through an object that should kill";
+            o->flags |= sim::kGhost; e.by = o->id; e.real = e.ghost = true; e.what = "went through an object that should kill";
         }
-        e.input = n > k; k = n; c.ticks++; std::string why; bool jump = false;
+        e.input = n > k; k = n; c.ticks++; std::string why; bool jump = false, area = false;
         for (int q = 0; q < (g.dual && s.dual ? 2 : 1); q++) {
             auto &p = s.p[q], &r = g.p[q]; e.dx[q] = float(r.x - p.x); e.dy[q] = float(r.y - p.y); e.dvy[q] = r.vy - p.vy; e.was[q] = traits(p);
             jump |= std::abs(e.dx[q]) > 0.5 || std::abs(e.dy[q]) > 0.5 || std::abs(e.dvy[q]) > 0.5; auto say = [&](bool b, char const* t) { if (b) why += (why.empty() ? "" : ", ") + std::string(t); };
             say(p.dead != r.dead, r.dead ? "died only in the game" : "died only in the simulation"); if (p.dead || r.dead) continue;
             say(p.mode != r.mode, "gamemode"); say(p.speed != r.speed, "speed"); say(p.flip != r.flip, "gravity"); say(p.mini != r.mini, "size"); say(p.left != r.left, "direction"); say(p.side != r.side, "rotation"); say(p.dash != r.dash, "dash");
-            say(!g.dual && !(r.mode == sim::Mode::Cube || r.mode == sim::Mode::Robot) && p.ceilY < 1e8f && r.ceilY < 1e8f && (std::abs(p.floorY - r.floorY) > 1 || std::abs(p.ceilY - r.ceilY) > 1), "flight area");
+            area |= (!g.dual && !(r.mode == sim::Mode::Cube || r.mode == sim::Mode::Robot) && p.ceilY < 1e8f && r.ceilY < 1e8f && (std::abs(p.floorY - r.floorY) > 1 || std::abs(p.ceilY - r.ceilY) > 1));
         }
         if (s.dual != g.dual) why += (why.empty() ? "" : ", ") + std::string("dual");
-        bool off = !why.empty() || std::abs(e.dx[0]) > 1e-3 || std::abs(e.dy[0]) > 1e-3 || std::abs(e.dvy[0]) > 1.5e-3 || (g.dual && (std::abs(e.dy[1]) > 1e-3 || std::abs(e.dvy[1]) > 1.5e-3));
+        bool off = !why.empty() || area || std::abs(e.dx[0]) > 1e-3 || std::abs(e.dy[0]) > 1e-3 || std::abs(e.dvy[0]) > 1.5e-3 || (g.dual && (std::abs(e.dy[1]) > 1e-3 || std::abs(e.dvy[1]) > 1.5e-3));
         if (why.empty() && !jump) for (int q = 0; q < (g.dual ? 2 : 1); q++) { // the same step: what it used up is known exactly
             auto &p = s.p[q], &r = g.p[q]; r.used = p.used; r.usedAt = p.usedAt; r.touch = p.touch; r.touchN = p.touchN; r.touchNow = p.touchNow; r.multiId = p.multiId; r.nextSpeed = p.nextSpeed; r.far = p.far; r.boxed = p.boxed;
         } else for (int q = 0; q < (g.dual ? 2 : 1); q++) guess(w, tr, i, q);
         g.pend = s.pend; g.nextWarp = s.nextWarp > 0 && g.warp != s.nextWarp ? s.nextWarp : -1; g.fired = s.fired;
         if (!off && !e.real) continue;
         if (!why.empty() || jump) { e.real = true; if (!e.by) e.by = closest(w, from.p[0]); if (e.what.empty()) e.what = why.empty() ? std::abs(e.dx[0]) > 0.5 || std::abs(e.dy[0]) > 0.5 || std::abs(e.dy[1]) > 0.5 ? "position" : "vertical speed" : why; else if (!why.empty()) e.what += ", " + why; }
+        if (area && e.what.empty()) e.what = "flight area"; // taken over by every timing, see band()
         c.real += e.real; c.slips.push_back(std::move(e)); c.at[i] = uint32_t(c.slips.size());
     }
     return c;

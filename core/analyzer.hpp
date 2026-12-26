@@ -36,6 +36,7 @@ struct Window {
     bool capLo = false, capHi = false; // interval reaches the search limit
     bool incomplete = false;         // budget ran out: value is a lower bound
     bool analysed = false, precise = false, suspect = false; // suspect: simulation disagreed with the game's recorded path
+    int parted = 0;                  // with suspect: the tick where the game did something else, 0: not known
     bool ended = false;              // the run died before its next input: nothing says which timing would have worked
     uint32_t killLo = 0, killHi = 0; // object that ends the window on each side
     int from = 0, to = 0;            // tick span this result depends on
@@ -45,7 +46,7 @@ struct Window {
     bool open() const { return capLo && capHi; }
 };
 // One tick in which the game did something else than the simulation, starting from the very same state.
-struct Slip { int tick = 0; float dx[2] = {}, dy[2] = {}; double dvy[2] = {}; bool real = false, input = false; uint32_t by = 0; uint16_t was[2] = {}; std::string what; }; // real: more than rounding or a cancelled drift
+struct Slip { int tick = 0; float dx[2] = {}, dy[2] = {}; double dvy[2] = {}; bool real = false, input = false, ghost = false; uint32_t by = 0; uint16_t was[2] = {}; std::string what; }; // real: more than rounding or a cancelled drift
 struct Check { int first = 0, ticks = 0, real = 0; std::vector<Slip> slips; std::vector<uint32_t> at; Slip const* find(int tick) const { size_t q = size_t(tick - first); return tick >= first && q < at.size() && at[q] ? &slips[at[q] - 1] : nullptr; } };
 struct Level { World world; State start; bool twoPlayer = false; int endTick = 0; };
 // How wide a window becomes when the input before it is made earlier or later, tried across that input's own window.
@@ -81,7 +82,7 @@ private:
     double shift = 0; // how far the input under test is moved
     int cap = 1 << 30; // as far as the unchanged run is known to live: a timing that gets there has passed
     State at(Report const& r, int tick);
-    void learn(State& s) const; bool slipped(int from, int to) const;
+    void learn(State& s, bool clicked) const; void band(State& s) const; Slip const* ghosted(int from, int to) const; mutable int doubt = 0; // doubt: the last tick where this timing met a difference that could not be carried over to it, 0: none
     State advance(State s, std::vector<Event> const& ev, size_t& k, int to, int* left);
     enum Verdict { Dies, Lives, Unknown };
     Verdict viable(Report const& r, int i, double off, uint32_t& killer, int& reach);

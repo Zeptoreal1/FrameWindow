@@ -1,3 +1,18 @@
+# v0.6.3-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.
+
+## Fixed
+- **`?` on ship, wave and other flying sections whose camera moves or zooms.** The floor and ceiling of those modes follow the camera. Every
+  such move counted as "the game did something else". Now every timing gets the recorded floor and ceiling.
+- **One difference no longer turns all wide windows before it into `?`.** The difference is already measured and carried over to every
+  timing that comes by, so `?` is left for timings where that is not possible. In the test with an unknown event in the level:
+  0 of 1919 windows marked (167 before), 0 wrong.
+- A gravity change the rules did not expect halves the speed of the other timings too, instead of taking off a fixed amount.
+
+## Changed
+- A remaining `?` says at which frame the game differed.
+
 # v0.6.2-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.

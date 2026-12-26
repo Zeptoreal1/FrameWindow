@@ -58,7 +58,7 @@ range are left out of the precision figure.
   recording, even for a timing that would have changed it. Before a run is recorded, the first exit is assumed and those stay silent.
 - Not simulated: an analysis of two-player platformer.
 - Every recorded step is compared with one simulated step. Where they differ, the difference is added to timings that pass the same place
-  in the same state, windows crossing it get `?`, and Export lists the step with the object involved (`simulationCheck`).
+  in the same state. Where that is not possible the window gets `?`. Export lists the step with the object involved (`simulationCheck`).
 - Clicks inside a step (Click Between Frames) are played back at the same point of the step. How that goes together with every other
   physics mod has not been tried.
 - Drift-proof playback cancels differences up to 4 units. It does not hide a failed run. Files from other bots, and `.npm` files made
