@@ -8,7 +8,7 @@ inline constexpr float kW = 420, kH = 284;
 enum class Kind { Box, Button, Text, Toggle, Bar, Row };
 enum class Look { Green, Blue, Red, Grey, Dark, Gold, White, Soft, Custom };
 enum class Align { Left, Centre, Right };
-enum Id { None, TabResults, TabMacros, TabGoal, TabOptions, Record, Stop, Import, GoMacros, Analyse, Accuracy, Export, Instant, AutoSend,
+enum Id { None, TabResults, TabMacros, TabGoal, TabOptions, Record, Stop, Import, GoMacros, Analyse, PickMode, CancelPick, Export, Instant, AutoSend,
     PickRow, PagePrev, PageNext, Play, AnalyseRow, Edit, Rename, Duplicate, ExportRow, Delete,
     Back, Save, Minus10, Minus1, Plus1, Plus10, Flip, Add, DelInput, Note, SetEnd, Rerecord,
     Flag, GoalMinus, GoalPlus, Section, Suggest, Apply, ImportLevel,
@@ -19,7 +19,7 @@ struct Row { std::string left, right; bool on = false, dim = false; bool button 
 struct Model {
     Page page = Page::Results; bool editor = false;
     // results
-    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false; int accuracy = 1; bool deep = false; float progress = 0; // accuracy: quick, precise, max; deep: MAX is at work in the background
+    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false; int accuracy = 1; bool deep = false, choose = false; float progress = 0; // accuracy: quick, precise, max; deep: MAX is at work in the background, choose: Analyse was pressed and asks which one
     std::string run, runInfo, value, unit; std::vector<std::pair<std::string, std::string>> facts; layout::Style style = layout::Style::Whole; std::vector<int> counts; std::string warning;
     // macros, inputs, suggestions: already cut to one page
     std::vector<Row> rows; int pageNo = 0, pages = 1, selected = -1; bool instant = false, autoSend = false; std::string empty, title, section, target; bool flag = false, dirty = false;
@@ -51,6 +51,12 @@ inline std::vector<Item> build(Model const& m) {
         std::vector<std::tuple<Id, char const*, Page>> t{{TabResults, "Results", Page::Results}, {TabMacros, "Macros", Page::Macros}}; if (m.editor) t.push_back({TabGoal, "Set Goal", Page::Goal}); t.push_back({TabOptions, "Options", Page::Options});
         float g = 6, w = (R - L - g * (t.size() - 1)) / t.size(); for (size_t i = 0; i < t.size(); i++) btn(std::get<0>(t[i]), std::get<1>(t[i]), L + w / 2 + i * (w + g), 232, w, 22, std::get<2>(t[i]) == m.page ? Look::Green : Look::Grey);
     }
+    if (m.choose && !m.recording && !m.playing && (m.page == Page::Results || m.page == Page::Macros)) {
+        static constexpr char const* what[][2] = {{"Seconds. Windows can come", "out a little too small"}, {"The normal choice,", "for numbers you can use"}, {"The furthest search. Slow, but", "you can play or leave meanwhile"}};
+        box(mid, 114, R - L, 200); text("How precise?", mid, 196, 340, 0.6f, Align::Centre, Look::Gold);
+        for (int i = 0; i < 3; i++) { float y = 160 - i * 40.f; btn(PickMode, kAccuracy[i], 82, y, 116, 32, i == m.accuracy ? Look::Green : Look::Blue, i); text(what[i][0], 152, y + 7, 246, 0.36f); text(what[i][1], 152, y - 7, 246, 0.36f); }
+        btn(CancelPick, "Cancel", mid, 36, 110, 24, Look::Grey); return o;
+    }
     switch (m.page) {
     case Page::Results:
         if (m.recording || m.playing) {
@@ -62,7 +68,7 @@ inline std::vector<Item> build(Model const& m) {
         } else if (!m.haveResults) {
             box(mid, 114, R - L, 200); text(m.run, mid, 176, 360, 0.6f, Align::Centre, Look::Gold); text(m.runInfo, mid, 150, 360, 0.4f, Align::Centre, Look::Soft);
             if (m.busy) { text("Working out frame windows...", mid, 112, 360, 0.42f, Align::Centre); Item b{Kind::Bar, None, 0, mid, 88, 300, 8}; b.scale = m.progress; o.push_back(b); }
-            else { btn(Analyse, "Analyse", mid, 98, 190, 40, Look::Green); btn(Accuracy, m.accuracy == 2 ? "Accuracy: Max" : m.accuracy ? "Accuracy: Precise" : "Accuracy: Quick", mid, 50, 170, 22, Look::Grey); }
+            else btn(Analyse, "Analyse", mid, 88, 190, 40, Look::Green);
         } else {
             box(108, 129, 192, 172); box(kW - 108, 129, 192, 172);
             text(m.run, 108, 205, 176, 0.32f, Align::Centre, Look::Soft); text(m.value, 108, 181, 176, 0.9f, Align::Centre, Look::Gold); text(m.unit, 108, 161, 176, 0.3f, Align::Centre, Look::Soft);
@@ -74,7 +80,7 @@ inline std::vector<Item> build(Model const& m) {
                 Item b{Kind::Bar, None, 1, 324, y, 74, std::min(8.f, h * .45f)}; b.scale = v / most; b.c = c; o.push_back(b); text(std::to_string(v), 402, y, 36, k, Align::Right, Look::Custom); o.back().c = c;
             }
             if (m.busy || m.deep) { Item b{Kind::Bar, None, 0, mid, m.deep && !m.busy ? 35.5f : 38.f, R - L, 3}; b.scale = m.progress; o.push_back(b); if (m.deep && !m.busy) { b.y = 35.5f; text(m.warning, mid, 41, 390, 0.24f, Align::Centre, Look::Gold); } } else if (!m.warning.empty()) text(m.warning, mid, 38, 390, 0.26f, Align::Centre, Look::Gold);
-            strip({{Analyse, "Analyse again", Look::Green}, {Accuracy, kAccuracy[m.accuracy], m.accuracy == 2 ? Look::Gold : Look::Grey}, {GoMacros, "Macros", Look::Blue}, {Export, "Export", Look::Grey}}, 21, 24);
+            strip({{Analyse, "Analyse again", Look::Green}, {GoMacros, "Macros", Look::Blue}, {Export, "Export", Look::Grey}}, 21, 24);
         }
         break;
     case Page::Macros: {
@@ -93,7 +99,7 @@ inline std::vector<Item> build(Model const& m) {
         btn(Flag, m.flag ? "Remove flag" : "Place flag", L + 55, 205, 110, 24, m.flag ? Look::Red : Look::Green); text("Target", 186, 205, 50, 0.34f, Align::Centre, Look::Soft);
         btn(GoalMinus, "-", 226, 205, 24, 24, Look::Grey); text(m.target, 278, 205, 72, 0.38f); o.back().align = Align::Centre; btn(GoalPlus, "+", 330, 205, 24, 24, Look::Grey); btn(Suggest, "Suggest", 377, 205, 62, 24, Look::Green);
         list(189, None); pager(49); text(m.section, mid + 60, 49, 260, 0.28f, Align::Centre, Look::Soft);
-        strip({{Section, "Use selection", Look::Grey}, {ImportLevel, "Import .gmd", Look::Grey}}, 21, 24); break;
+        strip({{Section, "Use selection", Look::Grey}, {ImportLevel, "Import level", Look::Grey}}, 21, 24); break;
     case Page::Options:
         box(108, 114, 192, 202); box(kW - 108, 114, 192, 202);
         { float y = 198; auto t = [&](Id id, char const* n, bool on) { tog(id, n, 108, y, 176, on); y -= 28; };

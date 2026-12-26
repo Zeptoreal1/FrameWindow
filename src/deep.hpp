@@ -10,6 +10,7 @@ public:
     bool running() const { return m_running; }
     float progress() const { return m_out.progress; }
     std::string const& name() const { return m_name; }
+    bool working(Session const& s, GJGameLevel* l) const { return m_running && sameLevel(l) && m_kept.events == s.events && m_kept.edits == s.edits; } // on this very run
     bool sameLevel(GJGameLevel* l) const;
     bool adopt(Session& s, GJGameLevel* l); // hands a finished analysis to the level that is open now; false: not for it
     void update(float) override;

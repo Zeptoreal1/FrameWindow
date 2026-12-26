@@ -5,7 +5,7 @@
 Called *NaN Precision* before v0.6. Its id is unchanged, so macros and settings carry over.
 
 ## Use
-Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`). Back up your levels first.
+Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`). To try it, see `demo/README.md`. Back up your levels first.
 
 - **Level:** pause > the round target button. *Record*, play (practice mode and deaths are fine), then finish the level or press Stop.
   The macro is saved by itself. With *Auto analyse* on, its frame windows are worked out straight away; off, press Analyse later.
@@ -16,7 +16,8 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
   If a playback stops matching its recording, you get the exact percent and tick, and whether position, speed, gravity or mode differed.
 - **Help:** hold any button for half a second to read what it does. Every setting has a description as well.
 - **Sounds:** a bell for hard inputs, a buzzer for impossible ones (setting *Sounds*).
-- **MAX** (press the accuracy button until it says *Max*): the furthest search, on a thread of its own at low priority. Quick numbers
+- **Analyse** asks how precise: Quick, Precise or Max.
+- **MAX:** the furthest search, on a thread of its own at low priority. Quick numbers
   come first; go on playing or leave the level meanwhile. When it is done a card comes up top left with **Play?** and 20 seconds on
   the clock. During an attempt the card only shows for a moment and the clock waits until you pause. If you let it run out, the
   result is still there the next time you open the level, until the game is closed or another MAX analysis is started.

@@ -118,7 +118,7 @@ class $modify(LevelEditorLayer) {
     }
     void onStopPlaytest() {
         auto& rec = Recorder::get(); bool on = rec.active(), own = rec.recording(); LevelEditorLayer::onStopPlaytest(); Run r; if (!on || !rec.finish(r) || !r.trace || r.trace->empty()) return;
-        auto& s = Session::get(); if (own) { macro::Macro m; m.events = r.take.events; m.fixes = r.take.fixes; s.use(m, ""); } s.trace = std::move(r.trace); s.tracks = std::move(r.tracks); s.trackOf.clear(); for (auto [i, t] : r.trackOf) s.trackOf[s.base.world.objs[i].id] = t; s.traceEnd = s.trace->back().tick; s.goalOn = false; s.result = {}; s.version++; s.analyse();
+        auto& s = Session::get(); if (own) { macro::Macro m; m.events = r.take.events; m.fixes = r.take.fixes; s.use(m, ""); } s.trace = std::move(r.trace); s.tracks = std::move(r.tracks); s.saw(r.exits, r.timed); s.trackOf.clear(); for (auto [i, t] : r.trackOf) s.trackOf[s.base.world.objs[i].id] = t; s.traceEnd = s.trace->back().tick; s.goalOn = false; s.result = {}; s.version++; s.analyse();
     }
 };
 class $modify(NPEditorPause, EditorPauseLayer) {

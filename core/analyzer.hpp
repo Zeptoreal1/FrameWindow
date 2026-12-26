@@ -94,6 +94,9 @@ std::pair<int, int> dirtyTicks(Report const& r, World const& a, World const& b);
 // Goes through a recorded run one tick at a time, each from the game's own state. Fills in what the game's flags do not say
 // (which portals and orbs are used up) and notes every tick where the rules in sim.cpp gave something else than the game.
 Check follow(World& w, std::vector<State>& trace, std::vector<Event> const& ev, bool twoPlayer);
+// Gets a level and its recorded run ready for another analysis: the recording is cut where the level was edited since `old`
+// (from tick d0 on it is no longer true), and what earlier passes learned about objects that did not change is kept.
+Check settle(World& w, std::vector<State>& trace, std::vector<Event> const& ev, bool twoPlayer, World const* old, int d0);
 
 struct Goal { double x, y; double tolerance = 30; };
 bool winding(Level const& l);                                      // x does not simply grow: platformer, reversed or sideways parts

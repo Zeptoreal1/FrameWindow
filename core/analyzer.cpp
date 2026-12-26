@@ -369,6 +369,14 @@ Check follow(World& w, std::vector<State>& tr, std::vector<Event> const& ev, boo
     return c;
 }
 
+Check settle(World& w, std::vector<State>& tr, std::vector<Event> const& ev, bool two, World const* old, int d0) {
+    if (old && d0 < (1 << 30) && !tr.empty()) tr.resize(size_t(std::clamp<int64_t>(int64_t(d0) - tr.front().tick, 1, int64_t(tr.size()))));
+    Check c = follow(w, tr, ev, two); if (!old) return c;
+    std::unordered_map<uint32_t, sim::Obj const*> ghosts; for (auto& o : old->objs) if (o.flags & sim::kGhost) ghosts[o.id] = &o;
+    if (!ghosts.empty()) for (auto& o : w.objs) if (auto g = ghosts.find(o.id); g != ghosts.end() && g->second->x == o.x && g->second->y == o.y && g->second->hw == o.hw && g->second->hh == o.hh && g->second->angle == o.angle) o.flags |= sim::kGhost;
+    return c;
+}
+
 static bool bends(World const& w, State const& s) { return s.p[0].left || s.p[0].side || w.platformer || std::any_of(w.objs.begin(), w.objs.end(), [](sim::Obj const& o) { return o.kind == sim::Kind::Reverse || o.kind == sim::Kind::Rotate || o.kind == sim::Kind::TeleportTrigger || o.flags & sim::kReverse; }); }
 std::pair<float, float> dirtyRange(World const& a, World const& b) {
     float l = 1e30f, h = -1e30f;
@@ -380,7 +388,7 @@ std::pair<float, float> dirtyRange(World const& a, World const& b) {
     for (auto& o : b.objs) {
         auto it = old.find(o.id);
         if (it == old.end()) add(b, o);
-        else { sim::Obj p = *it->second, q = o; bool moved = (p.track < 0) != (q.track < 0) || (p.track >= 0 && (a.tracks[p.track].off != b.tracks[q.track].off || a.tracks[p.track].turns != b.tracks[q.track].turns)); moved |= !(more(a, p) == more(b, q)); p.track = q.track = p.extra = q.extra = -1; if (moved || !(p == q)) { add(a, *it->second); add(b, o); } old.erase(it); }
+        else { sim::Obj p = *it->second, q = o; bool moved = (p.track < 0) != (q.track < 0) || (p.track >= 0 && (a.tracks[p.track].off != b.tracks[q.track].off || a.tracks[p.track].turns != b.tracks[q.track].turns)); moved |= !(more(a, p) == more(b, q)); p.track = q.track = p.extra = q.extra = -1; p.flags &= ~sim::kGhost; q.flags &= ~sim::kGhost; /* learned by follow(), not an edit */ if (moved || !(p == q)) { add(a, *it->second); add(b, o); } old.erase(it); }
     }
     for (auto& [id, o] : old) add(a, *o);
     return {l, h};

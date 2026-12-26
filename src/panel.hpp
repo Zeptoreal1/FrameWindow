@@ -17,7 +17,7 @@ protected:
     bool pick(int row); void editPage(ui::Id id); void goalPage(ui::Id id, int arg); void save(); std::string chosen();
     GJBaseGameLayer* m_layer = nullptr; Host m_host; ui::Page m_page = ui::Page::Results; std::vector<ui::Item> m_items; cocos2d::CCNode *m_body = nullptr, *m_front = nullptr; // behind and in front of the buttons
     cocos2d::CCMenu* m_menu = nullptr; std::vector<std::pair<cocos2d::CCNode*, float>> m_bars;
-    std::string m_file, m_seen; int m_listPage = 0, m_input = -1, m_end = 1 << 30; macro::Macro m_edit; std::string m_editFile; bool m_dirty = false, m_changed = true; std::vector<std::string> m_rowFiles;
+    std::string m_file, m_seen; int m_listPage = 0, m_input = -1, m_end = 1 << 30; macro::Macro m_edit; std::string m_editFile; bool m_dirty = false, m_changed = true; int m_choose = 0; /* Analyse is asking how precise: 1 for the run that is loaded, 2 for the macro picked in the list */ std::vector<std::string> m_rowFiles;
 };
 // A finger resting on one of the menu's buttons for half a second: returns that button once, and its press is dropped.
 CCMenuItemSpriteExtra* longPress(cocos2d::CCMenu* m, float& held, float dt);

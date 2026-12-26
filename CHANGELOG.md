@@ -1,3 +1,17 @@
+# v0.6.1-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.
+
+## Fixed
+- **Analyse again** broke the results. Objects the game let you through were remembered with the result but not with the level, so the
+  level looked edited and the recording was cut at that spot, more with every press. In the editor, teleports and triggers met by the run did the same.
+- Pressing Analyse again with MAX no longer replaces good numbers with quick ones while it works, or starts MAX over from 0%.
+
+## Added
+- **Analyse asks how precise:** Quick, Precise or Max. This replaces the separate accuracy button.
+- **A demo level** (`demo/Hairline Demo.gdlvl`) with 29 chosen wave windows from 0.25 to 11 frames, and the macro that beats it.
+- *Import level* (editor, Set Goal page) reads the game's own `.gdlvl` files as well as `.gmd`.
+
 # v0.6.0-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only; v0.3 to v0.5 have been seen running in the game.

@@ -63,7 +63,7 @@ void Panel::update(float dt) {
 
 ui::Model Panel::model() {
     auto& s = Session::get(); auto& rec = Recorder::get(); ui::Model m; m.page = m_page; m.editor = m_layer->m_isEditor; m.style = s.style();
-    m.recording = rec.recording(); m.playing = rec.feedingOnly(); m.haveRun = !s.events.empty() || s.goalOn; m.busy = Worker::get().busy(); m.progress = s.result.progress; m.accuracy = int(s.mode); if (Deep::get().running()) { m.deep = true; if (!m.busy) m.progress = Deep::get().progress(); }
+    m.recording = rec.recording(); m.playing = rec.feedingOnly(); m.haveRun = !s.events.empty() || s.goalOn; m.busy = Worker::get().busy(); m.progress = s.result.progress; m.accuracy = int(s.mode); m.choose = m_choose; if (Deep::get().running()) { m.deep = true; if (!m.busy) m.progress = Deep::get().progress(); }
     m.instant = flag("instant-checkpoints"); m.autoSend = flag("auto-send");
     m.run = s.goalOn ? "Route to the flag" : s.macroName.empty() ? "Your playtest" : s.macroName; m.runInfo = m.recording || m.playing ? fmt::format("{} inputs, {}", rec.inputs(), clock(rec.ticks() / 240.0)) : fmt::format("{} inputs, {}", s.events.size(), clock(s.events.empty() ? 0 : s.events.back().tick / 240.0));
     auto& r = s.result.report; auto& q = s.result.numbers; auto st = m.style;
@@ -121,18 +121,25 @@ void Panel::act(Id id, int arg) {
     auto& s = Session::get(); auto m = Mod::get(); auto& lib = Library::get(); auto flip = [&](char const* k) { m->setSettingValue<bool>(k, !m->getSettingValue<bool>(k)); };
     auto go = [&](Page p) { m_page = p; m_listPage = 0; }; auto run = [&](Command c, std::shared_ptr<macro::Macro> x = nullptr, int a = 1 << 30, int b = 1 << 30) { Ref<Panel> keep(this); if (m_host.run) m_host.run(c, x, a, b); };
     auto open = [&]() -> std::shared_ptr<macro::Macro> { auto f = chosen(); auto x = std::make_shared<macro::Macro>(); if (f.empty()) { note("Pick a macro from the list first"); return nullptr; } if (!lib.load(f, *x)) { note("That macro could not be read", NotificationIcon::Error); return nullptr; } return x; };
+    int choosing = std::exchange(m_choose, 0); // any other button closes the question
     if (m_page == Page::Edit && id != Id::PickRow && id != Id::PagePrev && id != Id::PageNext) return editPage(id);
     if (id == Id::Flag || id == Id::GoalMinus || id == Id::GoalPlus || id == Id::Section || id == Id::Suggest || id == Id::Apply || id == Id::ImportLevel) return goalPage(id, arg);
     switch (id) {
     case Id::TabResults: go(Page::Results); break; case Id::TabMacros: case Id::GoMacros: go(Page::Macros); break; case Id::TabGoal: go(Page::Goal); break; case Id::TabOptions: go(Page::Options); break;
     case Id::Record: run(Command::Record); break; case Id::Stop: run(Command::Stop); m_file = s.macroFile; break;
-    case Id::Analyse: if (s.events.empty() && !s.goalOn) return note("Record a run or pick a macro first"); if (s.trace && !m_layer->m_isEditor) { s.analyse(0, 0, true); break; } run(Command::Analyse); break;
-    case Id::Accuracy: s.mode = ::Kind((int(s.mode) + 1) % 3); if (s.mode != ::Kind::Max && Deep::get().running() && Deep::get().sameLevel(m_layer->m_level)) Deep::get().stop(); if (s.result.report) s.analyse(0, 0, s.mode == ::Kind::Max); break;
+    case Id::Analyse: if (s.events.empty() && !s.goalOn) return note("Record a run or pick a macro first"); m_choose = 1; break;
+    case Id::AnalyseRow: if (open()) m_choose = 2; break;
+    case Id::PickMode: {
+        if (!choosing) return; auto kind = ::Kind(std::clamp(arg, 0, 2)); auto& deep = Deep::get(); auto x = choosing == 2 ? open() : nullptr; if (choosing == 2 && !x) return;
+        if (choosing == 1 && kind == ::Kind::Max && deep.working(s, m_layer->m_level)) return note("MAX is still working on this run");
+        if (deep.running() && deep.sameLevel(m_layer->m_level)) deep.stop(); s.mode = kind; go(Page::Results);
+        if (x) { s.use(*x, m_file); run(Command::Analyse, x); } else if (s.trace && !m_layer->m_isEditor) s.analyse(0, 0, true); else run(Command::Analyse);
+        break; }
+    case Id::CancelPick: break;
     case Id::Instant: flip("instant-checkpoints"); break; case Id::AutoSend: flip("auto-send"); break;
     case Id::PagePrev: m_listPage--; break; case Id::PageNext: m_listPage++; break;
     case Id::PickRow: if (m_page == Page::Macros) { if (arg < int(m_rowFiles.size())) m_file = m_rowFiles[arg]; } else m_input = m_listPage * ui::kRows + arg; break;
     case Id::Play: if (m_layer->m_isEditor) return note("Playback runs in the level, not in the editor"); if (auto x = open()) run(Command::Play, x); break;
-    case Id::AnalyseRow: if (auto x = open()) { s.use(*x, m_file); go(Page::Results); run(Command::Analyse, x); } break;
     case Id::Edit: if (auto x = open()) { m_edit = std::move(*x); m_editFile = m_file; m_dirty = false; m_input = m_edit.events.empty() ? -1 : 0; m_end = 1 << 30; go(Page::Edit); } break;
     case Id::Rename: if (auto x = open()) Ask::show("Rename", x->name, 48, [self = Ref(this), f = m_file](std::string t) { if (t.empty()) return; bool used = Session::get().macroFile == f; if (!Library::get().rename(f, t)) return note("Could not rename it", NotificationIcon::Error); self->m_file = Library::get().list().front().file; if (used) { Session::get().macroFile = self->m_file; Session::get().macroName = Library::get().list().front().head.name; } self->m_changed = true; }); break;
     case Id::Duplicate: if (auto f = chosen(); !f.empty()) { if (lib.duplicate(f)) { m_file = lib.list().front().file; m_listPage = 0; } else note("Could not copy it", NotificationIcon::Error); } break;
@@ -192,8 +199,8 @@ void Panel::goalPage(Id id, int arg) {
         auto& a = s.result.advice; size_t i = size_t(m_listPage * ui::kRows + arg); if (i >= a.size()) return; auto it = s.index.find(int(a[i].object)); if (it == s.index.end()) return; auto obj = Ref(s.source[it->second]); auto d = a[i];
         createQuickPopup("Apply suggestion", fmt::format("Move this object by <cy>{:+g}, {:+g}</c> units?", d.dx, d.dy), "Cancel", "Apply", [obj, ed, d, self = Ref(this)](FLAlertLayer*, bool yes) { if (!yes || !obj->getParent()) return; ed->addToUndoList(UndoObject::create(obj, UndoCommand::Transform), false); ed->m_editorUI->moveObject(obj, {d.dx, d.dy}); auto& s = Session::get(); s.refresh(obj, ed); s.analyse(); self->m_changed = true; }); break; }
     case Id::ImportLevel: {
-        file::FilePickOptions o; o.filters.push_back({"Level", {"*.gmd"}});
-        async::spawn(file::pick(file::PickMode::OpenFile, o), [](file::PickResult p) { if (p.isErr()) return note(p.unwrapErr(), NotificationIcon::Error); auto f = p.unwrap(); if (!f) return; auto t = file::readString(*f); std::string name, l; if (t.isOk()) l = formats::levelStringFromGmd(t.unwrap(), name); if (l.empty()) return note("Not a readable .gmd level", NotificationIcon::Error); auto v = GameLevelManager::sharedState()->createNewLevel(); v->m_levelString = l; v->m_levelName = name.empty() ? "Imported" : name; note("Added to My Levels", NotificationIcon::Success); }); break; }
+        file::FilePickOptions o; o.filters.push_back({"Level", {"*.gmd", "*.gdlvl"}});
+        async::spawn(file::pick(file::PickMode::OpenFile, o), [](file::PickResult p) { if (p.isErr()) return note(p.unwrapErr(), NotificationIcon::Error); auto f = p.unwrap(); if (!f) return; auto t = file::readString(*f); std::string name, l; if (t.isOk()) { std::string x = t.unwrap(); if (x.starts_with("H4sI")) x = ZipUtils::decompressString(x, false, 0); /* .gdlvl: the same, packed once more */ l = formats::levelStringFromGmd(x, name); } if (l.empty()) return note("Not a readable level file", NotificationIcon::Error); auto v = GameLevelManager::sharedState()->createNewLevel(); v->m_levelString = l; v->m_levelName = name.empty() ? "Imported" : name; note("Added to My Levels", NotificationIcon::Success); }); break; }
     default: break;
     }
 }

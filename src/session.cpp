@@ -46,8 +46,7 @@ void Worker::work(Job& j, uint64_t gen) {
     if (j.prev && j.prevLevel) std::tie(d0, d1) = dirtyTicks(*j.prev, j.prevLevel->world, lv->world);
     if (j.trace && !j.trace->empty()) {
         trace = std::make_shared<std::vector<sim::State>>(*j.trace);
-        if (j.prev && d0 < (1 << 30)) trace->resize(std::clamp<int64_t>(int64_t(d0) - trace->front().tick, 1, trace->size())); // the recording is only true up to the edit
-        auto c = std::make_shared<Check>(follow(lv->world, *trace, j.events, lv->twoPlayer)); check = c; if (c->real) log::info("{} of {} recorded steps differ from the simulation; Export lists them", c->real, c->ticks);
+        auto c = std::make_shared<Check>(settle(lv->world, *trace, j.events, lv->twoPlayer, j.prev && j.prevLevel ? &j.prevLevel->world : nullptr, d0)); check = c; if (c->real) log::info("{} of {} recorded steps differ from the simulation; Export lists them", c->real, c->ticks);
     }
     bool noRoute = false;
     if (j.goal) {
@@ -258,7 +257,8 @@ void Session::chains(GJBaseGameLayer* l, std::vector<SpawnTriggerGameObject*> co
     }
 }
 void Session::snapshot(GJBaseGameLayer* l) {
-    auto start = base.start; base = {}; base.start = start; source.clear(); index.clear();
+    // what the run met (exits, triggers set off by others) belongs to the recording, not to the objects: it stays until there is another run
+    auto start = base.start; auto exits = std::move(base.world.exits); auto timed = std::move(base.world.timed); base = {}; base.start = start; base.world.exits = std::move(exits); base.world.timed = std::move(timed); source.clear(); index.clear();
     base.world.ground = 90; if (l->m_maxGameplayY > 90) base.world.top = l->m_maxGameplayY;
     if (auto s = l->m_levelSettings) { base.world.twoPlayer = base.twoPlayer = s->m_twoPlayerMode; base.world.fixGravity = s->m_fixGravityBug; base.world.fixRadius = s->m_fixRadiusCollision; base.world.fixRobot = s->m_fixRobotJump; base.world.reverseSync = s->m_reverseSync; base.world.easySlide = s->m_decreaseBoostSlide; base.world.squeeze = s->m_enablePlayerSqueeze; base.world.platformer = l->m_isPlatformer || s->m_platformerMode; }
     std::vector<SpawnTriggerGameObject*> spawns;
@@ -284,6 +284,7 @@ bool Session::refresh(GameObject* o, GJBaseGameLayer* l) {
 }
 void Session::analyse(int delayMs, int advise, bool fresh) {
     if (events.empty() && !goalOn) return;
+    if (base.world.objs.empty() && !trace && !goalOn) return; // results brought over by MAX: the level itself has not been read yet
     auto m = Mod::get(); auto i = [&](char const* k) { return int(m->getSettingValue<int64_t>(k)); };
     Job j; auto lv = std::make_shared<Level>(base); lv->world.tracks = tracks; if (!trackOf.empty()) for (auto& o : lv->world.objs) if (auto t = trackOf.find(o.id); t != trackOf.end()) o.track = t->second;
     if (trace && !trace->empty()) { lv->start = trace->front(); lv->endTick = traceEnd; }
@@ -299,6 +300,7 @@ void Session::analyse(int delayMs, int advise, bool fresh) {
     if (deep) {
         Job k = j; k.mode = Kind::Max; k.prev.reset(); k.prevLevel.reset(); auto p = Params::max(); p.maxShift = std::max(p.maxShift, i("max-shift")); p.lookahead = std::max(p.lookahead, i("lookahead")); p.adjust = std::max(p.adjust, i("adjust")); p.fine = sub ? 16 : 0; k.precise = p;
         auto pl = PlayLayer::get(); auto ed = LevelEditorLayer::get(); Deep::get().start(std::move(k), *this, pl ? pl->m_level : ed ? ed->m_level : nullptr);
+        if (j.prev && result.final && !stale && !Worker::get().busy()) return; // good numbers are on screen already: they stay until MAX has better ones
     } else if (mode == Kind::Max && goalOn) j.precise.lookahead = std::max(4, j.precise.lookahead), j.precise.adjust = std::max(6, j.precise.adjust), j.precise.refine = 14;
     stale = true; gen = Worker::get().submit(std::move(j));
 }
