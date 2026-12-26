@@ -10,8 +10,8 @@ wait $a; wait $b; wait $c; wait $d
 g++ -w -fno-access-control -std=c++23 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I tests/fake tests/test_recorder.cpp core/*.cpp -o $O/rec_asan
 $O/rec; $O/rec_asan > $O/rec_asan.log 2>&1 || { tail -20 $O/rec_asan.log; exit 1; }
 node tests/compare_official.mjs "$2" $O/nandl
-for s in brute modes incremental numbers physics tight special fine macros panel files gameplay paths triggers follow rules relations ends again; do for v in test test_asan; do echo "$v $s"; done; done |
+for s in brute modes incremental numbers physics tight special fine macros panel files gameplay paths triggers follow rules relations ends again portals; do for v in test test_asan; do echo "$v $s"; done; done |
   xargs -P 4 -L 1 sh -c "$O/\$0 \$1 > $O/\$0.\$1.log 2>&1 || echo \"FAILED \$0 \$1\" >> $O/failed" 
-for s in numbers physics brute tight modes special incremental files fine macros panel gameplay paths triggers follow rules relations ends again; do cat $O/test.$s.log; done
+for s in numbers physics brute tight modes special incremental files fine macros panel gameplay paths triggers follow rules relations ends again portals; do cat $O/test.$s.log; done
 grep -h "took" $O/test_asan.*.log | sed 's/^/  sanitized/'
 if [ -f $O/failed ]; then cat $O/failed; rm $O/failed; exit 1; fi; echo "all sections pass, sanitizers clean"

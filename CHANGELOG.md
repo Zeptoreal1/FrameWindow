@@ -1,3 +1,20 @@
+# v0.6.2-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.
+
+## Fixed
+- **Set Goal routes went past portals.** Fewest taps was all that counted, so a route could fly under a cube portal and stay a ship. Now a
+  route takes every mode, gravity, size, speed, dual and teleport portal on its way whenever that is possible.
+- **Moving or adding a portal** now makes the route change with it. Before, the old route stayed as long as it still reached the flag.
+- Centring the timings of a route can no longer move it off a portal.
+- **The demo level** had a gap above and below its wave corridor. The columns are real blocks now; its 29 windows are the same.
+
+## Changed
+- **Quick is closer to Max.** On parts of 7 official levels 2 of 47 tight windows differ from Max, before it was 12 of 54. It takes about twice as long
+  as before, still a third of Precise.
+- Numbers move off the path when it would run through them.
+- `tools/dev/replay_level.cpp` understands rotate and stop triggers and separate X / Y scale.
+
 # v0.6.1-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.

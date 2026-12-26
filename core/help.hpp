@@ -9,7 +9,7 @@ inline Help help(Id id, Page page, int arg = 0) {
     case None: return page == Page::Goal ? Help{"Suggestions", "Objects to move so the hardest inputs reach your <cy>Target</c>. Each one was tested by simulation. Look it over before you press <cb>Apply</c>."} : Help{};
     case TabResults: return {"Results", "Precision, chance per try and how many inputs fall in each frame window.\nNumbers belong to the run named at the top."};
     case TabMacros: case GoMacros: return {"Macros", "Record, play, edit and share runs. Macros of this level come first, the grey ones are from other levels."};
-    case TabGoal: return {"Set Goal", "Place a flag and the mod finds a route to it, then measures it.\nUse it while building, before you can play the part yourself. A found route is <cy>one</c> way through, not always the easiest."};
+    case TabGoal: return {"Set Goal", "Place a flag and the mod finds a route to it, then measures it. It takes the portals on the way if it can.\nUse it while building, before you can play the part yourself. A found route is <cy>one</c> way through, not always the easiest."};
     case TabOptions: return {"Options", "What is drawn on screen. None of these change the measured windows, except <cy>Frame style</c>."};
     case Record: return {"Record", "Restarts the level and records your inputs at 240 steps a second, whatever your frame rate.\nWorks in normal and practice mode. Checkpoints are fine: deaths are cut out. The longest attempt is kept."};
     case Stop: return {"Stop", "Ends the recording and saves it, or stops the macro. After a macro you keep playing from where it stopped, without progress being saved."};

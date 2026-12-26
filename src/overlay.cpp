@@ -64,7 +64,7 @@ void Overlay::draw(float x0, float x1, float zoom) {
             auto& e = r->events[i]; auto& w2 = r->windows[i]; size_t k = e.tick - base; if (k >= P.size() || e.tick >= maxTick) continue;
             bool two = e.p2 && !std::isnan(P[k][3]); float x = P[k][two ? 2 : 0], y = P[k][two ? 3 : 1]; if (x < x0 || x > x1) continue;
             if (!e.down && w2.analysed && w2.open() && !open) continue;
-            marks.push_back({x, y, 0}); ids.push_back(i);
+            layout::Mark mark{x, y, 0}; for (int d = -160; d <= 160; d += 4) if (int q = int(k) + d; q >= 0 && q < int(P.size())) mark.line.push_back({P[size_t(q)][two ? 2 : 0], P[size_t(q)][two ? 3 : 1]}); marks.push_back(std::move(mark)); ids.push_back(i);
         }
         if (marks.size() > 400) { marks.resize(400); ids.resize(400); } // zoomed far out: bounded work per rebuild
         for (size_t n = 0; n < marks.size(); n++) {

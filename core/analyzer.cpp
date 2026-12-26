@@ -416,7 +416,33 @@ int longestTo(Level const& lv, State const& from, Goal const& g) {
 }
 // Beam searches. Full states exist only for the places being extended; how each was reached is a chain of small steps.
 struct Hop { int parent; int tick; uint8_t act; bool finger; };
-struct Spot { State s; int hop; short flips; float score; };
+struct Spot { State s; int hop; short flips; float score; short gate = 0, missed = 0; uint32_t took = 0; };
+// The portals between here and the goal. A level is meant to be played through them: flying past one is a way round, not a route.
+// Those standing at about the same x are one gate, and any one of them will do.
+struct Gates {
+    struct Gate { float x0, x1; std::vector<sim::Obj const*> o; }; std::vector<Gate> v; World const& w;
+    Gates(World const& world, double from, double to) : w(world) {
+        std::vector<sim::Obj const*> all; for (auto& o : w.objs) switch (o.kind) { case sim::Kind::ModePortal: case sim::Kind::Gravity: case sim::Kind::Size: case sim::Kind::Speed: case sim::Kind::Dual: case sim::Kind::Teleport: if (o.x - o.hw > from + 15 && o.x + o.hw + 15 < to) all.push_back(&o); default:; }
+        std::sort(all.begin(), all.end(), [](auto a, auto b) { return a->x < b->x; });
+        for (auto o : all) { if (v.empty() || o->x > v.back().o[0]->x + 45) v.push_back({o->x - o->hw, o->x + o->hw, {}}); auto& g = v.back(); g.x0 = std::min(g.x0, o->x - o->hw); g.x1 = std::max(g.x1, o->x + o->hw); g.o.push_back(o); }
+    }
+    bool touches(State const& s, Gate const& g) const {
+        for (auto o : g.o) { float x, y; if (!sim::whereIs(w, *o, s.tick, x, y)) return true; // switched off: nobody can take it
+            for (int i = 0; i < (s.dual ? 2 : 1); i++) { double dx = s.p[i].x - x, dy = s.p[i].y - y, h = s.p[i].half(); if (o->angle != 0) { double c = std::cos(o->angle), n = std::sin(o->angle), u = dx * c + dy * n; dy = dy * c - dx * n; dx = u; h *= .5; } if (std::abs(dx) < o->hw + h && std::abs(dy) < o->hh + h) return true; } }
+        return false;
+    }
+    template <class T> void see(State const& s, double before, T& t) const { // after every step
+        if (size_t(t.gate) >= v.size()) return; double x = s.p[0].x; bool jump = x > before + 60;
+        for (size_t i = size_t(t.gate); i < v.size() && i < size_t(t.gate) + 32 && v[i].x0 < x + 15; i++) if (!(t.took >> (i - size_t(t.gate)) & 1) && touches(s, v[i])) t.took |= 1u << (i - size_t(t.gate));
+        while (size_t(t.gate) < v.size() && v[size_t(t.gate)].x1 + 15 < x) { t.missed += !(t.took & 1) && !jump; t.took >>= 1; t.gate++; } // a teleport may jump over some
+    }
+};
+int portalsMissed(Level const& lv, std::vector<Event> const& ev, double toX) {
+    State s = lv.start; Gates gates(lv.world, s.p[0].x, toX); if (gates.v.empty()) return 0; Spot t{}; size_t k = 0; int stop = s.tick + int(std::clamp((toX - s.p[0].x) / 251.16 * 240 + 2, 1.0, 240.0 * 600));
+    while (k < ev.size() && ev[k].tick < s.tick) k++;
+    while (!s.dead() && s.tick < stop && s.p[0].x < toX) { double x = s.p[0].x; while (k < ev.size() && ev[k].tick <= s.tick) press(s, lv.world, ev[k++], lv.twoPlayer); sim::step(s, lv.world); gates.see(s, x, t); }
+    return t.missed;
+}
 static uint64_t cell(double v, double by, int bits) { return uint64_t(int64_t(std::floor(v / by)) & ((1 << bits) - 1)); }
 static void narrow(std::vector<Spot>& v, int beam) { // the best half, the other half spread over the rest so a corridor is never lost
     if (int(v.size()) <= beam) return;
@@ -459,7 +485,7 @@ static Route windingRoute(Level const& lv, State const& from, Goal const& g, int
 }
 Route findRoute(Level const& lv, State const& from, Goal const& g, int grain, int beam, Cancel const& c) {
     if (winding(lv)) return windingRoute(lv, from, g, grain, beam, c);
-    Route out; std::vector<Hop> hops{{-1, from.tick, 0, false}}; std::vector<Spot> cur{{from, 0, 0, 0}}, nxt; std::unordered_map<uint64_t, int> seen; int best = -1; double bestMiss = 1e9;
+    Route out; std::vector<Hop> hops{{-1, from.tick, 0, false}}; std::vector<Spot> cur{{from, 0, 0, 0}}, nxt; std::unordered_map<uint64_t, int> seen; int best = -1, bestSkip = 0; double bestMiss = 1e9; Gates const gates(lv.world, from.p[0].x, g.x);
     auto key = [](sim::Player const& p) {
         return cell(p.y, 3, 12) | cell(p.vy * 1.8, 1, 7) << 12 | uint64_t(p.mode) << 19 | uint64_t(p.speed) << 22 | uint64_t(p.flip) << 25 | uint64_t(p.mini) << 26 | uint64_t(p.ground) << 27 | uint64_t(p.hold) << 28 | uint64_t(p.buffered) << 29 | uint64_t(p.robot < 1.5) << 30;
     };
@@ -468,31 +494,32 @@ Route findRoute(Level const& lv, State const& from, Goal const& g, int grain, in
         if (c && c()) return out;
         seen.clear(); nxt.clear();
         for (auto& f : cur) for (int a = 0; a < 2; a++) {
-            Spot n{f.s, 0, short(f.flips + a), 0}; State& s = n.s; Hop hop{f.hop, f.s.tick, uint8_t(a), !f.s.p[0].finger};
+            Spot n{f.s, 0, short(f.flips + a), 0, f.gate, f.missed, f.took}; State& s = n.s; Hop hop{f.hop, f.s.tick, uint8_t(a), !f.s.p[0].finger};
             if (a) sim::press(s, lv.world, hop.finger, false, false);
-            for (int t = 0; t < grain && !s.dead() && s.p[0].x < g.x; t++) { sim::step(s, lv.world); out.simulated++; }
+            for (int t = 0; t < grain && !s.dead() && s.p[0].x < g.x; t++) { double x = s.p[0].x; sim::step(s, lv.world); out.simulated++; gates.see(s, x, n); }
             if (s.dead()) continue;
             if (s.p[0].x >= g.x) {
-                double miss = std::abs(s.p[0].y - g.y) + n.flips * 0.05;
-                if (miss < bestMiss) { bestMiss = miss; missAt = std::abs(s.p[0].y - g.y); best = int(hops.size()); hops.push_back(hop); }
+                double off = std::abs(s.p[0].y - g.y), miss = off + n.flips * 0.05 + n.missed * 1e4 + (off > g.tolerance ? 1e8 : 0);
+                if (miss < bestMiss) { bestMiss = miss; missAt = off; bestSkip = n.missed; best = int(hops.size()); hops.push_back(hop); }
                 continue;
             }
             uint64_t k = key(s.p[0]); if (s.dual) k = k * 0x9E3779B97F4A7C15ull ^ key(s.p[1]);
-            n.score = float(n.flips * 12 + std::abs(s.p[0].y - g.y) * 0.05); n.hop = int(hops.size()); // the simplest routes, and those nearest the goal's height
+            n.score = float(n.missed * 1e4 + n.flips * 12 + std::abs(s.p[0].y - g.y) * 0.05); n.hop = int(hops.size()); // the simplest routes, and those nearest the goal's height
             auto [it, fresh] = seen.try_emplace(k, int(nxt.size()));
-            if (fresh) { hops.push_back(hop); nxt.push_back(n); } else if (n.flips < nxt[it->second].flips) { hops.push_back(hop); nxt[it->second] = n; }
+            if (fresh) { hops.push_back(hop); nxt.push_back(n); } else if (auto& m = nxt[size_t(it->second)]; n.missed < m.missed || (n.missed == m.missed && n.flips < m.flips)) { hops.push_back(hop); nxt[it->second] = n; }
         }
         narrow(nxt, beam); std::swap(cur, nxt); if (hops.size() > 8000000) break;
     }
     if (best < 0) return out;
-    out.miss = missAt; out.found = out.miss <= g.tolerance;
+    out.miss = missAt; out.found = out.miss <= g.tolerance; out.missed = bestSkip;
     for (int i = best; i > 0; i = hops[i].parent) if (hops[i].act) out.events.push_back({hops[i].tick, hops[i].finger});
     std::reverse(out.events.begin(), out.events.end());
     return out;
 }
 std::vector<Event> centre(std::shared_ptr<Level const> lv, std::vector<Event> ev, Params p, Cancel const& c) {
+    double far = -1; int skipped = 0; // moving a timing must not take the route off a portal
     for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i < ev.size(); i++) {
-        Analyzer a(lv, p, c); auto r = a.baseline(ev);
+        Analyzer a(lv, p, c); auto r = a.baseline(ev); if (far < 0 && !r.path.empty() && !winding(*lv)) { far = r.path.back()[0]; skipped = portalsMissed(*lv, ev, far); }
         if (c && c()) return ev;
         if (r.deathTick >= 0) return ev;
         auto w = a.window(r, int(i));
@@ -505,7 +532,7 @@ std::vector<Event> centre(std::shared_ptr<Level const> lv, std::vector<Event> ev
             if (clash) continue;
             byTime(t, 0);
             Analyzer b(lv, p, c); auto q = b.baseline(t);
-            if (q.deathTick < 0 && std::abs(q.path.back()[1] - r.path.back()[1]) < 60 && std::abs(q.path.back()[0] - r.path.back()[0]) < 60) { ev = t; break; }
+            if (q.deathTick < 0 && std::abs(q.path.back()[1] - r.path.back()[1]) < 60 && std::abs(q.path.back()[0] - r.path.back()[0]) < 60 && (far < 0 || portalsMissed(*lv, t, far) <= skipped)) { ev = t; break; }
         }
     }
     return ev;

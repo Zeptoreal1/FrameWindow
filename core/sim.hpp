@@ -149,6 +149,7 @@ enum Button : uint8_t { kJump, kGoLeft, kGoRight };
 inline char const* nameOf(int b) { return b == kGoLeft ? "left" : b == kGoRight ? "right" : "jump"; }
 struct Event { int tick; bool down; bool p2 = false; double frac = 0; uint8_t button = kJump; bool operator==(Event const&) const = default; };
 
+bool whereIs(World const& w, Obj const& o, int tick, float& x, float& y); // false: switched off
 double speedOf(int i);                                  // units per second
 void press(State& s, World const& w, bool down, bool p2, bool twoPlayer, int button = kJump);
 inline void press(State& s, World const& w, Event const& e, bool twoPlayer) { press(s, w, e.down, e.p2, twoPlayer, e.button); }

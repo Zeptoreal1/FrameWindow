@@ -35,7 +35,7 @@ continuous time (0-1, 1-2...) for Click Between Frames. On *Auto*, a level whose
 (0-0.5, 0.5-1, 1-1.5, 1.5-2), and one with nothing under nine frames gets rows from 9+ to 50+, each counting up to the next. *Simulate FPS* on the Options page counts how many inputs a frame rate can miss. Screen Hz does not change a window, only how likely a touch is to land in it.
 
 A timing counts as successful if the player survives through the following inputs, which may themselves be re-timed slightly
-(Quick: 1 input by 2 ticks; Precise: 3 inputs by 5 ticks, adjustable; Max: 4 inputs by 6 ticks). Where the recorded run itself ended,
+(Quick: 2 inputs by 5 ticks; Precise: 3 inputs by 5 ticks, adjustable; Max: 4 inputs by 6 ticks). Where the recorded run itself ended,
 getting as far as it did is enough. The last input before that end gets no number: nothing shows which timing would have worked. Inputs that can happen anywhere in the search
 range are left out of the precision figure.
 
@@ -46,8 +46,10 @@ range are left out of the precision figure.
   reversed and rotated gameplay, and platformer movement. The numbers are checked by hand
   arithmetic in `tests/`. A mistake in the rewrite is still possible.
 - Checked against the real game through gdsolver's recorded solutions of RobTop's levels: levels 1 to 18 are cleared here with the very
-  same inputs. Level 19 gets to 94%, 20 (Deadlocked) to 21%, 21 to 54% and 22 to 4%, where the check's own copy of moving, rotating
-  objects and hitbox sizes is incomplete or, in 20, a small difference in a mini ship is not explained yet. Over those runs 25,590
+  same inputs. Level 19 gets to 94%, 20 (Deadlocked) to 8% (21% with one pad 0.03 units narrower), 21 to 54% and 22 to 5%. Up to those points
+  nearly every step compared equals gdsolver's port of the game code, which stops there too, so the check's copy of the level (hitbox sizes, moving
+  parts) is the likely cause; the mod itself takes those from the game. The port has no dual mode: the only 4 steps that differed in all
+  22 levels are at dual portals in level 16. Over those runs 25,590
   working inputs were measured and none was called impossible or unknown (`tools/dev/replay_level.cpp`; level data is not included).
 - Compared step by step with gdsolver's port of the same code in random levels (`tests/compare_gdsolver.cpp`). What still differs: nearly
   all of it spider jumps close to slopes or portals, and rarely a second pad touched in the same step after a large change of height.
@@ -64,7 +66,7 @@ range are left out of the precision figure.
 - Random triggers: the seed is saved with new recordings. Other mods that also draw random numbers can still change the outcome.
 - If you hold the button while respawning during a recording, the recorder may press it again for you, so that the macro replays the same.
 - Moving and toggled objects use positions recorded during the replay. Moving objects that depend on the player's input
-  (touch triggers, follow Y) are therefore only right for the recorded run. Set Goal treats all objects as still.
+  (touch triggers, follow Y) are therefore only right for the recorded run. Set Goal treats all objects as still. In levels that turn back or are rotated its routes do not look for portals yet.
 - The state recording used for analysis is limited to 72 MB; the macro itself does not, and Analyse can replay it.
 - Checkpoints are the game's own objects, so a slow one is the game saving a heavy level.
 

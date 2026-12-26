@@ -19,7 +19,7 @@ struct Params {
     bool settle = true;      // modes that must land: keep watching until 30 ticks after touchdown
     int reach = 0;           // > maxShift: a window that is still open there is followed this far, so wide ones get a real number
     int fine = 0;            // > 0: inputs may land inside a tick (CBF); extra timings tested per tick around each edge
-    static Params quick() { return {24, 1, 2, 48, 3, 4000, 8, true}; }
+    static Params quick() { return {24, 2, 5, 60, 3, 12000, 8, true}; }
     static Params precise() { return {}; }
     static Params max() { return {24, 4, 6, 90, 14, 600000, 8, true, 60}; }
 };
@@ -102,7 +102,8 @@ struct Goal { double x, y; double tolerance = 30; };
 bool winding(Level const& l);                                      // x does not simply grow: platformer, reversed or sideways parts
 int goalTick(Report const& r, Goal const& g, bool wind);           // index into path, -1: never
 int longestTo(Level const& lv, State const& from, Goal const& g);  // tick to stop looking
-struct Route { bool found = false; std::vector<Event> events; double miss = 1e9; long simulated = 0; };
+struct Route { bool found = false; std::vector<Event> events; double miss = 1e9; long simulated = 0; int missed = 0; }; // missed: portals on the way that it goes past
+int portalsMissed(Level const& lv, std::vector<Event> const& ev, double toX); // by a whole run, up to toX
 Route findRoute(Level const& lv, State const& from, Goal const& g, int grain, int beam, Cancel const& c);
 std::vector<Event> centre(std::shared_ptr<Level const> lv, std::vector<Event> ev, Params p, Cancel const& c);
 

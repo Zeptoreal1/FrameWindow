@@ -17,7 +17,7 @@ static void put(int gd, double x, double y, std::string const& more = "") { out 
 static Obj& add(Kind k, int sub, double x, double y, float hw, float hh) { Obj o; o.id = id++; o.kind = k; o.sub = uint8_t(sub); o.x = std::stof(num(x)); o.y = std::stof(num(y - 90)) + 90; o.hw = hw; o.hh = hh; L.world.objs.push_back(o); return L.world.objs.back(); }
 static void spike(double x, double y, bool down, bool pillar = true) { // id 8, hitbox 6 x 12
     add(Kind::Hazard, 0, x, y, 3, 6); put(8, x, y, down ? ",5,1" : "");
-    if (pillar) for (int i = 0; i < 7; i++) { double q = down ? y + 21 + 12 * i : y - 21 - 12 * i; if (q < 96 || q > 384) break; put(1, x, q, ",32,0.4,121,1"); } // for the eye only: no touch
+    if (pillar) for (int i = 0; i < 25; i++) { double q = down ? y + 21 + 12 * i : y - 21 - 12 * i; if (q < 96 || q > 384) break; add(Kind::Solid, 0, x, q, 6, 6); put(1, x, q, ",32,0.4"); } // real blocks up to the edge, so there is no way round the spikes
 }
 static void saw(double x, double y) { add(Kind::Hazard, 0, x, y, 21.6f, 21.6f).radius = 21.6f; put(89, x, y); }
 static void portal(int gd, Mode m, double x, double y) { add(Kind::ModePortal, int(m), x, y, 17, 43); put(gd, x, y); }

@@ -394,6 +394,26 @@ static void gameplay() {
 }
 // Levels that turn back, climb, or are walked with three buttons: a route is found, every window equals trying each
 // timing from the very start, and after an edit the kept results equal a fresh analysis.
+static void portals() {
+    std::mt19937 g(77); int taken = 0, hard = 0, kept = 0; auto R = [&](int n) { return int(g() % n); };
+    for (int trial = 0; trial < 60; trial++) { // ship, a cube portal in the air, then triple spikes: the user's own case, and mixtures of other portals
+        B b; auto& p = b.l.start.p[0]; p.mode = trial % 3 == 1 ? Mode::Wave : Mode::Ship; p.y = 200; p.ground = p.standing = false; p.ceilY = 300; std::vector<Obj> want; auto portal = [&](Kind k, int sub, float x, float y) { want.push_back(b.add(k, sub, x, y, 17, 43)); };
+        for (int i = 0; i < 4; i++) { float y = 100.f + R(100); b.add(Kind::Hazard, 0, 300.f + 120 * i, y, 21, 21).radius = 21; }
+        if (trial % 2) { p.mini = true; portal(Kind::Size, 0, 830, 60.f + R(180)); } float px = 960.f + R(40); portal(Kind::ModePortal, trial % 5 == 4 ? 2 : 0, px, 60.f + R(180)); if (trial % 4 == 3) b.add(Kind::ModePortal, trial % 5 == 4 ? 2 : 0, px, want.back().y > 150 ? 40.f : 260.f, 17, 43);
+        double end = px + 420; if (trial % 5 != 4) for (int n = 0; n < 3; n++) b.spike(px + 260 + 30 * n, 15);
+        auto lv = b.done(3000); Goal goal{end, 30, 60}; Route r; for (int grain : {8, 4}) if (!r.found || r.missed) r = findRoute(*lv, lv->start, goal, grain, 400, {});
+        CHECK(r.found, "trial %d: no route", trial); if (!r.found) continue; CHECK(!r.missed, "trial %d: goes past %d portals", trial, r.missed); auto E = b.l; (void)E;
+        State s = lv->start; size_t k = 0; std::vector<char> hit(want.size()); bool either = false; while (!s.dead() && s.p[0].x < end) { while (k < r.events.size() && r.events[k].tick <= s.tick) press(s, lv->world, r.events[k++], false); step(s, lv->world); for (size_t i = 0; i < want.size(); i++) hit[i] |= std::abs(s.p[0].x - want[i].x) < 17 + s.p[0].half() && std::abs(s.p[0].y - want[i].y) < 43 + s.p[0].half(); }
+        CHECK(!s.dead(), "trial %d: the route dies", trial); either = trial % 4 == 3; CHECK(either || std::count(hit.begin(), hit.end(), 1) == int(hit.size()), "trial %d: a portal was not touched", trial); CHECK(s.p[0].mode == (trial % 5 == 4 ? Mode::Ball : Mode::Cube), "trial %d: ends in mode %d", trial, int(s.p[0].mode)); taken++;
+        CHECK(portalsMissed(*lv, r.events, end) == 0, "trial %d: counted wrong", trial); auto m = std::make_shared<Level>(*lv); m->endTick = s.tick; auto c = centre(m, r.events, Params::quick(), {}); CHECK(portalsMissed(*lv, c, end) == 0, "trial %d: centring left a portal", trial); kept++;
+    }
+    for (int trial = 0; trial < 10; trial++) { // out of reach: still a route, and it says so
+        B b; auto& p = b.l.start.p[0]; p.mode = Mode::Ship; p.y = 200; p.ground = p.standing = false; p.ceilY = 300; b.add(Kind::ModePortal, 0, 700, 700.f + R(200), 17, 43); auto lv = b.done(2000); auto r = findRoute(*lv, lv->start, {1000, 150, 60}, 8, 250, {}); CHECK(r.found && r.missed == 1, "unreachable %d: found %d missed %d", trial, r.found, r.missed); hard++;
+    }
+    { // a straight line through where the number would stand moves the number off it
+        layout::Mark m{100, 100, 40}; for (int i = -40; i <= 0; i++) m.line.push_back({100.f + i * 2, 100}); auto l = layout::place({m}, 1)[0]; CHECK(std::abs(l.y - 100) > 3, "the number stands on the path"); m.line.clear(); CHECK(layout::place({m}, 1)[0].y == 100, "without a path: on the left"); }
+    std::printf("  %d routes through every portal, %d still so after centring, %d with one out of reach\n", taken, kept, hard);
+}
 static void paths() {
     std::mt19937 g(9); int compared = 0, ones = 0, reused = 0, all = 0; auto extra = [](B& b, Obj& o, Extra e) -> Obj& { o.extra = int(b.l.world.extras.size()); b.l.world.extras.push_back(e); return o; };
     static char const* kind[] = {"reversed", "sideways", "teleport and forces", "platformer", "platformer on a moving block", "platformer sideways"};
@@ -524,7 +544,7 @@ static void again() { // Analyse again, on an unchanged level, as often as you l
     CHECK(runs >= 5 && ghosts > 0, "%d runs", runs); std::printf("  %d recordings analysed four times each: %d windows compared, nothing changed and nothing was cut\n", runs, inputs);
 }
 int main(int argc, char** argv) { // argument: one section, or none for all
-    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}};
+    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"portals", portals}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}};
     for (auto& t : all) if (argc < 2 || !std::strcmp(argv[1], t.n)) { auto a = std::chrono::steady_clock::now(); std::puts(t.n); t.f(); std::printf("  [%s took %.1f s]\n", t.n, std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count()); }
     std::printf("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

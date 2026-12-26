@@ -98,6 +98,7 @@ static bool offset(World const& w, Obj const& o, int tick, float& x, float& y) {
     auto const& t = w.tracks[o.track]; if (t.off.empty() || tick < t.start) return true;
     auto const& p = t.off[std::min<size_t>(tick - t.start, t.off.size() - 1)]; x += p[0]; y += p[1]; return std::abs(p[1]) < World::kGone;
 }
+bool whereIs(World const& w, Obj const& o, int tick, float& x, float& y) { return offset(w, o, tick, x, y); }
 static bool place(World const& w, Obj const& o, int tick, Near& n) {
     n.o = &o; n.sub = o.sub; if (!offset(w, o, tick, n.cx, n.cy)) return false;
     if (o.track < 0 || !offset(w, o, tick - 1, n.px, n.py)) { n.px = n.cx; n.py = n.cy; }

@@ -137,7 +137,7 @@ inline int nextRate(int now, int way) { // from any number to the next listed on
 }
 inline constexpr float kRing = 26, kText = 12; // object units
 struct Label { float x, y, w, scale; bool leader; }; // centre, width, scale, far enough to need a leader line
-struct Mark { float x, y, textW; };                   // textW at scale 1
+struct Mark { float x, y, textW; std::vector<std::array<float, 2>> line = {}; }; // textW at scale 1; line: points of the path near by
 // Left of the ring as in the reference; moves above, below, right or further out only if that would overlap.
 inline std::vector<Label> place(std::vector<Mark> const& m, float s) {
     struct R { float x, y, hw, hh; };
@@ -155,7 +155,8 @@ inline std::vector<Label> place(std::vector<Mark> const& m, float s) {
                     float a = std::min(r.x + r.hw, taken[j].x + taken[j].hw) - std::max(r.x - r.hw, taken[j].x - taken[j].hw), b = std::min(r.y + r.hh, taken[j].y + taken[j].hh) - std::max(r.y - r.hh, taken[j].y - taken[j].hh);
                     if (a > 0 && b > 0) over += a * b;
                 }
-                float cost = over * 100 + n * 0.5f + (z < 1 ? 4 : 0);
+                float in = 0; for (auto& q : k.line) in += std::abs(q[0] - r.x) < r.hw && std::abs(q[1] - r.y) < r.hh; // the path running through the number makes it hard to read
+                float cost = over * 100 + std::min(in, 6.f) * .6f + n * 0.5f + (z < 1 ? 4 : 0);
                 if (cost < bestCost) { bestCost = cost; best = {r.x, r.y, hw * 2, z, n >= 8}; }
                 n++;
             }

@@ -56,10 +56,10 @@ void Worker::work(Job& j, uint64_t gen) {
             lv->endTick = longest; auto r = Analyzer(lv, j.quick, stop).baseline(ev);
             int i = goalTick(r, *j.goal, wind); if (i < 0) return false; lv->endTick = lv->start.tick + i; y = r.path[size_t(i)][1]; return true;
         };
-        double y = 0; bool keep = !j.events.empty() && reach(j.events, y) && std::abs(y - j.goal->y) <= j.goal->tolerance;
+        double y = 0; bool keep = !j.events.empty() && reach(j.events, y) && std::abs(y - j.goal->y) <= j.goal->tolerance && (wind || !portalsMissed(*lv, j.events, j.goal->x)); // a portal put in its way since: look again
         if (!keep) {
             Route best;
-            for (int grain : {8, 4, 2}) { best = findRoute(*lv, lv->start, *j.goal, grain, grain == 8 ? 250 : 500, stop); if (stop()) return; if (best.found) break; }
+            for (int grain : {8, 4, 2}) { auto r = findRoute(*lv, lv->start, *j.goal, grain, grain == 8 ? 250 : 500, stop); if (stop()) return; if (!best.found || (r.found && r.missed < best.missed)) best = std::move(r); if (best.found && !best.missed) break; } // one that takes every portal, if there is one
             noRoute = !best.found; j.events = std::move(best.events); trace.reset(); j.prev.reset(); reach(j.events, y);
             if (!noRoute) { post(Analyzer(lv, j.quick, stop).baseline(j.events), false, false); j.events = centre(lv, j.events, j.quick, stop); if (stop()) return; reach(j.events, y); }
         }
