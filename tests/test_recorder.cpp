@@ -1,5 +1,13 @@
 // Runs the mod's real recorder (src/recorder.cpp) inside a small stand-in game that ticks, queues touches, kills, respawns
 // at checkpoints and moves objects. The stand-in's physics is core/sim.cpp; the real game is not involved.
+#include "../core/measure.hpp"
+#include <map>
+#include <memory>
+#include <random>
+namespace stand { // before the mod's own names, some of which are the same
+#include "levels.hpp"
+#include "measured.hpp"
+}
 #include "../src/recorder.cpp"
 #include <cstdio>
 #include <random>
@@ -132,6 +140,21 @@ int main() {
         for (int t = 0; t < n; t++) { mv.r.y = y0 + 20 * std::sin(t / 30.f); if (t > 300 && t <= 420) tn.turn = (t - 300) * .01f; if (t == 500) sc.r.w = 60, sc.r.x -= 15; want.push_back(mv.r.y - y0); if (t % 20 == 0) G.touch(!G.finger); auto a = std::chrono::steady_clock::now(); G.tick(); double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - a).count(); sum += us; worst = std::max(worst, us); }
         double mb = rec.memory() / 1048576.; Run r; rec.finish(r); auto it = r.trackOf.find(100); CHECK(it != r.trackOf.end(), "moving object missed"); { auto a = r.trackOf.find(20), b = r.trackOf.find(25); CHECK(a != r.trackOf.end() && r.tracks[a->second].turns.size() == 120 && std::abs(r.tracks[a->second].turns.back().to.angle - 1.2f) < 1e-3, "turning object"); CHECK(b != r.trackOf.end() && r.tracks[b->second].turns.size() == 1 && r.tracks[b->second].turns[0].to.hw == 30 && r.tracks[b->second].turns[0].tick == 500, "scaled object"); } if (it != r.trackOf.end()) { auto& t = r.tracks[it->second]; int bad = 0; for (size_t i = 0; i < t.off.size(); i++) bad += std::abs(t.off[i][1] - want[t.start + i]) > 0.01; CHECK(bad == 0 && t.off.size() > 500, "%d of %zu positions wrong", bad, t.off.size()); } CHECK(r.trackOf.size() == 3, "still objects tracked: %zu", r.trackOf.size());
         std::printf("two minutes with 30000 movable objects: %.1f us per tick on average, worst %.0f us, %.1f MB\n", sum / n, worst, mb);
+    }
+    { // measuring through the mod's own recorder: attempts from a checkpoint, inputs changed between them, against the same thing played directly
+        int inputs = 0, same = 0, none = 0, runs = 0; long attempts = 0; for (int seed = 0; seed < 9; seed++) {
+            using sim::Mode; stand::B x, y; std::vector<Event> ev; if (!stand::twoLevels(seed * 5 + 2, seed % 3 == 0 ? Mode::Cube : seed % 3 == 1 ? Mode::Ship : Mode::Wave, x, y, ev, 700)) continue; auto lv = x.done(700); std::vector<State> run{lv->start}; stand::Playing p{lv->world, lv->start, run}; { size_t k = 0; State q = lv->start; while (q.tick < 700 && !q.dead()) run.push_back(q = p.step1(q, ev, k)); } if (run.back().dead()) continue; runs++;
+            measure::Settings st; st.maxShift = 12; int end = run.back().tick; measure::Measurer want(ev, {}, end, st); while (!want.finished()) want.report(p.play(want.flight()));
+            Game G(lv->world, lv->start); RunPlan plan; plan.feed = true; plan.trace = false; plan.events = ev; rec.begin(&G, plan); measure::Measurer got(ev, {}, end, st);
+            while (!got.finished()) {
+                auto& f = got.flight(); rec.refeed(*f.events, f.keep); if (f.start || G.cps.empty()) { G.cps.clear(); G.restart(); } else { G.s = G.cps.back().s; G.sync(); G.a.m_holdingButtons[1] = G.s.p[0].finger; rec.restored(G.cps.back().tick); } G.still(); // Real::launch and resetLevel, with the buttons put back
+                auto air = [](State const& s) { auto m = s.p[0].mode; return !s.p[0].ground && (m == Mode::Cube || m == Mode::Robot || m == Mode::Ball || m == Mode::Spider); }; int more = 0; measure::Landing l;
+                while (!G.s.dead() && (rec.ticks() < f.stop || (f.settle && rec.ticks() < f.stop + 400 && (air(G.s) ? (more = 30) : more-- > 0)))) { G.tick(); if (!G.s.dead() && rec.ticks() < int(run.size())) l.off = std::max(l.off, std::abs(G.s.p[0].y - run[rec.ticks()].p[0].y)); }
+                l.lived = !G.s.dead(); l.tick = rec.ticks(); if (f.keep && l.lived) { G.cps.clear(); G.checkpoint(); } got.report(l);
+            }
+            rec.stop(); attempts += got.attempts; for (size_t i = 0; i < ev.size(); i++) { auto &a = want.windows()[i], &b = got.windows()[i]; inputs++; none += a.real != b.real; same += a.real == b.real && (!a.real || (a.parts[0].lo == b.parts[0].lo && a.parts[0].hi == b.parts[0].hi)); }
+        }
+        CHECK(runs >= 6 && inputs > 100 && same * 100 >= inputs * 99, "%d of %d inputs, %d measured in only one, %d runs", same, inputs, none, runs); std::printf("measured through the recorder: %d runs, %ld attempts, %d of %d windows as when played directly\n", runs, attempts, same, inputs);
     }
     std::printf("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

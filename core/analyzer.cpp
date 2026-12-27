@@ -115,7 +115,7 @@ Report Analyzer::baseline(std::vector<Event> ev, Report const* prev, int from, i
 
 Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector<Event>& ev, size_t k, int depth, int end, int& left, uint32_t& killer, int& reach) {
     int base = lv->start.tick;
-    State s = s0; if (s.tick >= cap) return Lives;
+    auto lives = [&] { if (won) *won = ev; return Lives; }; State s = s0; if (s.tick >= cap) return lives();
     int early = std::max(P.adjust, int(std::ceil(-shift))); // room to move the next input as far forward as the tested one
     int stop = (k < ev.size() && depth > 0) ? ev[k].tick - early : end;
     size_t kk = k;
@@ -126,12 +126,12 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
         reach = std::max(reach, s.tick);
         if (s.dead()) { killer = s.p[s.p[0].dead ? 0 : 1].killer; return Dies; }
         if (left < 0) return Unknown;
-        if (s.tick >= cap) return Lives;
+        if (s.tick >= cap) return lives();
         size_t c = (s.tick - base) / P.checkpointEvery;
         if (!trace && r.deathTick < 0 && (s.tick - base) % P.checkpointEvery == 0 && c < r.checkpoints.size() && kk == k && sim::same(s, r.checkpoints[c])) {
             bool untouched = true;
             for (size_t j = k; j < ev.size(); j++) if (!(ev[j] == r.events[j])) { untouched = false; break; }
-            if (untouched) return Lives;
+            if (untouched) return lives();
         }
     }
     if (stop == end) {
@@ -144,7 +144,7 @@ Analyzer::Verdict Analyzer::search(Report const& r, State const& s0, std::vector
             if (left < 0) return Unknown;
             more = airborne(s) ? -1 : more < 0 ? 30 : more - 1;
         }
-        return Lives;
+        return lives();
     }
     Event orig = ev[k]; bool unk = false; uint32_t firstKill = 0;
     // Re-timings to try, nearest first. With sub-tick input a shifted press is usually made good by shifting the next one
@@ -191,6 +191,9 @@ Analyzer::Verdict Analyzer::viable(Report const& r, int i, double off, uint32_t&
     return search(r, s, ev, k, P.lookahead, std::max({ti, r.events[i].tick, ev[last].tick}) + P.tail, left, killer, reach);
 }
 
+std::vector<Event> Analyzer::plan(Report const& r, int i, double off) {
+    std::vector<Event> out; uint32_t k = 0; int reach = 0; cap = 1 << 30; won = &out; bool ok = viable(r, i, off, k, reach) == Lives; won = nullptr; if (!ok) out.clear(); return out;
+}
 Window Analyzer::window(Report const& r, int i) {
     seenL = 1e30f; seenH = -1e30f; Window w; w.analysed = true; w.precise = P.lookahead > 1;
     auto const& e = r.events[i];

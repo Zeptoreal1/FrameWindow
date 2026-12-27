@@ -37,6 +37,7 @@ struct Window {
     bool incomplete = false;         // budget ran out: value is a lower bound
     bool analysed = false, precise = false, suspect = false; // suspect: simulation disagreed with the game's recorded path
     int parted = 0;                  // with suspect: the tick where the game did something else, 0: not known
+    bool real = false;               // measured by the game itself, see measure.hpp
     bool ended = false;              // the run died before its next input: nothing says which timing would have worked
     uint32_t killLo = 0, killHi = 0; // object that ends the window on each side
     int from = 0, to = 0;            // tick span this result depends on
@@ -75,10 +76,12 @@ public:
     bool varyFor(Report& r, double upTo = 6, int most = 120, int samples = 7); // for the smallest windows; false: cancelled
     void setEdit(std::pair<float, float> range) { editL = range.first; editH = range.second; } // what changed since `prev`, for levels where time says nothing about place
     long simulated = 0;
+    std::vector<Event> plan(Report const& r, int i, double off); // the re-timed inputs with which input i survives being moved; empty: none found
 private:
     std::shared_ptr<Level const> lv; Params P; Cancel cancelled; std::shared_ptr<std::vector<State> const> trace; std::shared_ptr<Check const> check;
     float editL = -1e30f, editH = 1e30f, seenL = 0, seenH = 0;
     bool alone = false; // the run differs from the recorded one, whose states are then no starting points
+    std::vector<Event>* won = nullptr; // where to note the inputs that worked
     double shift = 0; // how far the input under test is moved
     int cap = 1 << 30; // as far as the unchanged run is known to live: a timing that gets there has passed
     State at(Report const& r, int tick);

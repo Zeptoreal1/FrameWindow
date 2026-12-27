@@ -2,7 +2,7 @@
 #include "../core/help.hpp"
 #include "library.hpp"
 #include "session.hpp"
-enum class Command { Record, Stop, Play, Analyse, Rerecord };
+enum class Command { Record, Stop, Play, Analyse, Rerecord, Real };
 struct Host { geode::Function<void(Command, std::shared_ptr<macro::Macro>, int, int)> run; };
 struct CheckpointStats { int placed = 0, failed = 0; double total = 0, worst = 0; static CheckpointStats& get(); void add(double ms, bool ok) { (ok ? placed : failed)++; total += ms; worst = std::max(worst, ms); } };
 

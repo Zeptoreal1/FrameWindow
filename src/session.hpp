@@ -3,6 +3,7 @@
 #include "../core/formats.hpp"
 #include "../core/layout.hpp"
 #include "../core/macro.hpp"
+#include "../core/measure.hpp"
 #include <Geode/Geode.hpp>
 #include <condition_variable>
 #include <mutex>
@@ -10,7 +11,8 @@
 
 using ReportPtr = std::shared_ptr<analysis::Report const>;
 using LevelPtr = std::shared_ptr<analysis::Level const>;
-enum class Kind { Quick, Precise, Max };
+enum class Kind { Quick, Precise, Max, Real }; // Real: Precise first, then the game checks every timing (real.hpp)
+using Windows = std::shared_ptr<std::vector<analysis::Window> const>;
 
 struct Job {
     LevelPtr level;
@@ -24,7 +26,7 @@ struct Job {
     std::optional<analysis::Goal> goal;
     bool fresh = false;                              // recompute everything
     int adviseTarget = 0;                            // > 0: produce suggestions
-    nandl::Settings calc; bool calcRefined = false;
+    nandl::Settings calc; bool calcRefined = false; Windows measured;  // measured: what the game itself said, instead of the numbers worked out here
 };
 struct Numbers { analysis::Rows rows; nandl::Solution sol; std::vector<double> cumulative, share; };
 struct Outcome {
@@ -65,7 +67,7 @@ struct Session {
     void analyse(int delayMs = 0, int advise = 0, bool fresh = false);
     void saw(std::vector<sim::Exit> exits, std::vector<sim::Timed> timed); // what a recorded run met: teleport exits and triggers set off by others
     void tick(); // collects worker output
-    void take(Outcome r); void setFrac(); void like(Session const& o) { small = o.small; easy = o.easy; half = o.half; lastFine = o.lastFine; } int edits = 0; // edits: how often the level has changed under these results
+    void take(Outcome r); void setFrac(); void like(Session const& o) { small = o.small; easy = o.easy; half = o.half; lastFine = o.lastFine; } Windows measured; uint64_t measuredKey = 0; void keep(std::vector<analysis::Window> const& w); void findMeasured(std::vector<sim::Event> const& ev); int edits = 0; // edits: how often the level has changed under these results
     layout::Style wanted() const; // the style before looking at the numbers
     void use(macro::Macro const& m, std::string const& file); // inputs only; a recorded path can be attached afterwards
     layout::Style style() const;                              // whole 240 FPS frames, or sub-frame for click-between-frames

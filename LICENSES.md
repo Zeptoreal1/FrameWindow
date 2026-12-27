@@ -81,3 +81,41 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The way of measuring in `core/measure.hpp` and the fast stepping in `src/real.cpp` (moving one input until the player dies, not playing
+the real death, keeping attempts out of the statistics) follow
+[Auto Frame Window](https://github.com/declanjhaveri-cloud/auto-frame-window):
+
+```
+MIT License
+
+Copyright (c) 2026 Declan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+
+
+---------------------------------------------------------------------------
+Third-party notices
+
+The L* precision model (Base / Nerve / Fatigue / CPS, default K constants and
+24-hour target) is NaN GD's NaNDL model (https://nandl.pages.dev/).
+
+Parts of src/LStar.hpp are ported from Frame Window Counter
+(https://github.com/hyper-5/frame-window-counter):
+  MIT License, Copyright (c) 2026 hyper-5
+
+The sub-tick input technique in src/main.cpp (AFWPlayerObject::update) is based on
+Click Between Frames (https://github.com/theyareonit/Click-Between-Frames):
+  MIT License, Copyright (c) 2025 theyareonit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files, to deal in the Software without restriction,
+subject to the above copyright notices and this permission notice being included in all
+copies or substantial portions of the Software.
+```
+
+*Auto beat* reads files written by [gdsolver](https://github.com/gdsolver/gdsolver) (licence above). The mod itself is not included.

@@ -20,7 +20,7 @@ void Recorder::begin(GJBaseGameLayer* l, RunPlan p) {
         m_run.trace->reserve(std::min(size_t(ticks), kTraceTicks));
         auto& s = Session::get(); for (size_t i = 0; i < s.source.size(); i++) if (s.source[i]->m_groupCount > 0) m_movable.push_back({s.base.world.objs[i].x, uint32_t(i)}); std::sort(m_movable.begin(), m_movable.end());
     } else m_run.trace.reset();
-    m_count = 0; m_next = m_nextFix = 0; m_halfOpen = m_dead = m_fixNext = m_between = m_wasPaused = false; m_owed = {}; m_given = 0; m_sync = true; m_early.reset(); m_dx = 0; m_scale = 1; m_raw = 0; m_run.take.seed = m_seed;
+    m_count = 0; m_next = m_nextFix = 0; m_halfOpen = m_dead = m_fixNext = m_between = m_wasPaused = false; m_owed = {}; m_given = 0; m_sync = true; m_early.reset(); m_dx = 0; m_loose = false; m_scale = 1; m_raw = 0; m_run.take.seed = m_seed;
 }
 void Recorder::reseeded() { if (wantSeed) GameToolbox::fast_srand(wantSeed); m_seed = GameToolbox::getfast_srand(); }
 void Recorder::paused() { early(); if (m_layer) m_wasPaused = m_between = true; }
@@ -78,7 +78,7 @@ void Recorder::onTick(GJBaseGameLayer* l, float dt, bool half) {
     m_between = false; if (m_plan.length && feeding(m_count) && m_count >= m_plan.length + (m_plan.complete ? 480 : 0)) return ended(l); // the recording is over; a completed one gets time to reach the game's own ending
     int k = m_count++; bool feed = feeding(k);
     double x = p1->m_position.x; m_dx = k && !m_sync ? x - m_x0 : 0; m_x0 = x;
-    if (feed) correct(k);
+    if (feed && !m_loose) correct(k);
     m_now[0] = fix(p1, false, k); if (two && p2) m_now[1] = fix(p2, true, k);
     if (m_plan.record && (m_fixNext || k % macro::kSampleEvery == 0)) { m_fixNext = false; m_run.take.fixes.push_back(m_now[0]); if (two && p2) m_run.take.fixes.push_back(m_now[1]); }
     uint8_t press = pressed(p1, p2), before = m_sync && size_t(k) < m_press.size() ? m_press[k] : press;

@@ -4,10 +4,13 @@
 #include <gdr/gdr.hpp>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <cstring>
 #include <future>
 #include <random>
 #include "gameplay.hpp"
+#include "measured.hpp"
 #include "check.hpp"
 using namespace analysis;
 static int fails = 0, checks = 0;
@@ -227,6 +230,12 @@ static void files() {
     CHECK(m.error.empty() && m.events.size() == 380, "%s %zu", m.error.c_str(), m.events.size());
     auto back = formats::writeGdr2(m.events, "x", 1, 22091); auto z = gdr::Replay<>::importData(back); CHECK(z.isOk() && z.unwrapOr({}).inputs.size() == 380, "upstream rejects our file");
     std::string txt = "120\n10 1\n15 0\n"; auto x = formats::readMacro({txt.begin(), txt.end()}); CHECK(x.events.size() == 2 && x.events[0].tick == 20 && x.events[1].tick == 30, "text");
+    { // GD Solver: lines of tick and buttons; with several attempts only the last one gets through
+        auto rd = [](std::string s) { return formats::readMacro({s.begin(), s.end()}); }; auto g = rd("# solved\nattempt=1\nuntil=300\ninput=5,1\nattempt=2\ninput=10,1\ninput=20,3\ninput=30,2\ninput=31,2\ninput=40,0\n");
+        CHECK(g.format == "gdsolver" && g.events.size() == 4 && g.events[0].tick == 10 && g.events[0].down && !g.events[0].p2 && g.events[1].tick == 20 && g.events[1].p2 && g.events[2].tick == 30 && !g.events[2].down && !g.events[2].p2 && g.events[3].tick == 40 && g.events[3].p2 && !g.events[3].down, "gd solver: %zu", g.events.size());
+        CHECK(rd("input=3,1\ninput=9,0\n").events.size() == 2 && rd("input=x\ninput=-4,1\n").events.empty(), "gd solver without a header, or broken");
+        if (auto dir = std::getenv("SOLVER")) { int n = 0, bad = 0; size_t inputs = 0; for (auto& e : std::filesystem::directory_iterator(dir)) if (e.path().extension() == ".txt") { std::ifstream f(e.path()); std::string s((std::istreambuf_iterator<char>(f)), {}); auto m = rd(s); n++; inputs += m.events.size(); bool ok = m.error.empty() && m.events.size() > 5; for (size_t i = 1; i < m.events.size(); i++) ok &= m.events[i].tick >= m.events[i - 1].tick; bad += !ok; if (!ok) std::printf("  %s: %zu inputs %s\n", e.path().filename().c_str(), m.events.size(), m.error.c_str()); } std::printf("  %d solver files, %zu inputs, %d unreadable\n", n, inputs, bad); CHECK(n > 0 && bad == 0, "%d solver files", bad); }
+    }
     std::string js = R"({"framerate":240,"inputs":[{"frame":5,"btn":1,"2p":false,"down":true},{"frame":9,"btn":1,"2p":false,"down":false}]})"; CHECK(formats::readMacro({js.begin(), js.end()}).events.size() == 2, "json");
     std::vector<uint8_t> mp{0x82, 0xa9, 'f','r','a','m','e','r','a','t','e', 0xcc, 240, 0xa6, 'i','n','p','u','t','s', 0x91, 0x83, 0xa5, 'f','r','a','m','e', 0x07, 0xa3, 'b','t','n', 0x01, 0xa4, 'd','o','w','n', 0xc3}; auto y = formats::readMacro(mp); CHECK(y.events.size() == 1 && y.events[0].tick == 7, "msgpack %s", y.error.c_str());
     int crashed = 0; for (int i = 0; i < 20000; i++) { auto c = bytes; c.resize(r() % c.size()); for (int k = 0; k < 4 && !c.empty(); k++) c[r() % c.size()] = uint8_t(r()); formats::readMacro(c); crashed++; } CHECK(crashed == 20000, "fuzz");
@@ -322,7 +331,7 @@ static void macros() {
 static void panel() { // every page, with the longest text it can meet
     using namespace ui; int pages = 0, items = 0; double tight = 9; std::string where;
     for (int v = 0; v < 1024; v++) {
-        Model m; m.page = Page(v % 5); m.editor = v / 5 & 1; m.haveRun = v / 10 & 1; m.haveResults = v / 20 & 1; m.busy = v / 40 & 1; m.recording = v / 80 & 1; m.style = v / 160 & 1 ? v % 3 == 0 ? layout::Style::Wide : v % 3 == 1 ? layout::Style::Tight : layout::Style::Sub : layout::Style::Whole; bool full = v / 320 & 1; m.accuracy = full ? 1 + v % 2 : 0; m.deep = v % 7 == 3; m.choose = v % 11 == 4; m.playing = v / 640 & 1; if (m.recording) m.playing = false;
+        Model m; m.page = Page(v % 5); m.editor = v / 5 & 1; m.haveRun = v / 10 & 1; m.haveResults = v / 20 & 1; m.busy = v / 40 & 1; m.recording = v / 80 & 1; m.style = v / 160 & 1 ? v % 3 == 0 ? layout::Style::Wide : v % 3 == 1 ? layout::Style::Tight : layout::Style::Sub : layout::Style::Whole; bool full = v / 320 & 1; m.accuracy = full ? 1 + v % 3 : 0; m.deep = v % 7 == 3; m.choose = v % 11 == 4; m.playing = v / 640 & 1; if (m.recording) m.playing = false;
         m.run = "Bloodbath 98.50% (12)"; m.runInfo = "12345 inputs, 10:32"; m.value = "1234.56"; m.unit = "NaNDL precision"; m.facts = {{"Chance per try", "10^-123.4"}, {"Average tries", "1.23e+123"}, {"Time to beat", "24.00 h"}, {"Hardest", "0.25 fr"}, {"That is", "1.04 ms"}, {"At 90 Hz", "0.09 fr"}}; m.counts = {1, 22, 333, 1444, 5, 6, 7, 8, 9, 10}; m.warning = "120 timings differ from the game (?)";
         if (full) for (int i = 0; i < 5; i++) m.rows.push_back({"Bloodbath 98.50% (12)", "12345 inputs  10:32  98.5%", i == 1, i > 2, m.page == Page::Goal}); m.pages = full ? 12 : 1; m.pageNo = 10; m.selected = full ? 1 : -1; m.empty = "No macros yet. Press Record."; m.title = "Bloodbath 98.50% (12)"; m.section = "From tick 12345 to 144000"; m.target = "20 frames"; m.flag = full; m.frames = "Auto: sub-frame (CBF)"; m.size = "100%"; m.screen = "Auto: 1000"; m.rate = "12345 of 12345 inputs under 1 frame";
         auto o = build(m); pages++; items += int(o.size());
@@ -536,6 +545,20 @@ static void ends() { // runs that end early: whatever happens at the end says no
     { // an input that really cannot work is still called so: a wall across the way, with nothing after it
         B b; b.add(Kind::Hazard, 0, 900, 300, 5, 400); auto lv = b.done(900); std::vector<Event> ev{{300, true}, {320, false}, {560, true}, {580, false}}; Params p = Params::quick(); Analyzer a(lv, p); auto r = a.baseline(ev); a.windowsFor(r); int bad = 0; for (auto& v : r.windows) bad += layout::impossible(v); CHECK(r.deathTick > 580 && bad == 1 && layout::impossible(r.windows[3]), "%d impossible", bad); }
 }
+static void keeping() { // what was measured, in its file and back on top of the worked out numbers
+    World w; Obj o; o.x = 100; w.objs.push_back(o); std::vector<Event> ev{{10, true}, {20, false}, {30, true}}; auto key = measure::keyOf(ev, w); auto ev2 = ev; ev2[1].tick++; auto w2 = w; w2.objs[0].x++; auto w3 = w; w3.objs[0].id += 7; CHECK(key != measure::keyOf(ev2, w) && key != measure::keyOf(ev, w2) && key == measure::keyOf(ev, w3), "keys");
+    std::vector<Window> a(3); a[0].parts = {{-2, 3, -2.25, 3.5, true}}; a[0].main = 0; a[0].real = a[0].capHi = true; a[2] = a[0]; a[2].parts[0] = {0, 0, -.5, .5, false}; a[2].capHi = false; auto d = measure::save(key, a); std::vector<Window> b; CHECK(measure::load(d, key, 3, b) && b.size() == 3 && b[0].real && b[0].capHi && b[0].parts[0].lo == -2 && b[0].parts[0].rhi == 3.5 && b[0].parts[0].fine && !b[1].real && b[2].ticks() == 1, "round trip");
+    CHECK(!measure::load(d, key + 1, 3, b) && !measure::load(d, key, 4, b), "another run"); std::mt19937 g(4); for (int i = 0; i < 20000; i++) { auto c = d; for (int k = 0; k < 3; k++) c[g() % c.size()] = uint8_t(g()); if (i % 3 == 0) c.resize(g() % c.size()); std::vector<Window> z; if (measure::load(c, key, 3, z)) for (auto& v : z) CHECK(!v.real || (v.parts.size() == 1 && v.parts[0].lo <= 0 && v.parts[0].hi >= 0), "a damaged file"); }
+    std::vector<Window> t(3); for (auto& v : t) { v.analysed = true; v.suspect = true; v.main = -1; v.from = 5; } measure::apply(t, a); CHECK(t[0].ticks() == 6 && !layout::unknown(t[0]) && !layout::impossible(t[0]) && t[0].from == 5 && layout::unknown(t[1]) && t[2].ticks() == 1, "put on top");
+}
+static void measured() { // the game is right and the simulation is not: the numbers have to be the game's
+    keeping(); char const* names[] = {"cube", "ship", "wave"}; Mode modes[] = {Mode::Cube, Mode::Ship, Mode::Wave};
+    for (int k = 0; k < 3; k++) { if (auto o = std::getenv("ONLY"); o && std::atoi(o) != k) continue; Measured m; for (int seed = 0; seed < 8; seed++) { B a, b; std::vector<Event> ev; if (!twoLevels(seed * 7 + k, modes[k], a, b, ev, 1500)) continue; measureRun(a.done(1500), b.done(1500), ev, m, std::getenv("SAY") ? 1 : 0); }
+        std::printf("  %s: %d inputs; simulation with wrong hitboxes right about %d, the game's measurement about %d (%d wider, %d narrower than the reference search), %d changed by what was believed before; %.1f attempts each (%.1f without a first guess), %.0f ticks each\n", names[k], m.inputs, m.known, m.same, m.over, m.below, m.open, double(m.flights) / m.inputs, double(m.blind) / m.inputs, double(m.ticks) / m.inputs);
+        std::printf("     windows of 8 frames or less: %d, simulation right about %d, measured %d exactly and %d within a frame\n", m.tight, m.tightKnown, m.tightSame, m.tightNear);
+        CHECK(m.inputs > 40 && m.none == 0 && m.marks == 0 && m.apart == 0, "%s: %d not measured, %d marked", names[k], m.none, m.marks); CHECK(m.same > 2 * m.known && m.tightNear * 10 >= m.tight * 9, "%s: %d right, simulation %d", names[k], m.same, m.known); }
+    if (std::getenv("ONLY")) return; Measured m; for (int seed = 0; seed < 4; seed++) { B a, b; std::vector<Event> ev; if (twoLevels(seed * 7 + 1, Mode::Ship, a, b, ev, 900)) measureRun(a.done(900), b.done(900), ev, m, 0, 30); } CHECK(m.marks == 0 && m.inputs > 40 && m.none < m.inputs / 2 && m.over * 10 <= m.inputs && m.tightNear * 10 >= m.tight * 8, "unfaithful checkpoints: %d of %d right, %d wider, %d left alone, %d of %d tight ones", m.same, m.inputs, m.over, m.none, m.tightNear, m.tight); std::printf("  checkpoints the game brings back wrong now and then: %d inputs, %d right, %d left as they were\n", m.inputs, m.same, m.none);
+}
 static void again() { // Analyse again, on an unchanged level, as often as you like: the same numbers and the whole recording every time
     int runs = 0, ghosts = 0, inputs = 0; auto like = [](Window const& a, Window const& b) { return a.analysed == b.analysed && a.main == b.main && a.suspect == b.suspect && std::abs(a.width() - b.width()) < 1e-9; };
     for (int seed = 0; seed < 8; seed++) {
@@ -555,7 +578,7 @@ static void again() { // Analyse again, on an unchanged level, as often as you l
     CHECK(runs >= 5 && ghosts > 0, "%d runs", runs); std::printf("  %d recordings analysed four times each: %d windows compared, nothing changed and nothing was cut\n", runs, inputs);
 }
 int main(int argc, char** argv) { // argument: one section, or none for all
-    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"portals", portals}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}};
+    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"portals", portals}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}, {"measured", measured}};
     for (auto& t : all) if (argc < 2 || !std::strcmp(argv[1], t.n)) { auto a = std::chrono::steady_clock::now(); std::puts(t.n); t.f(); std::printf("  [%s took %.1f s]\n", t.n, std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count()); }
     std::printf("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

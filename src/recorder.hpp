@@ -38,6 +38,7 @@ public:
     void onTeleport(GJBaseGameLayer* l, TeleportPortalObject* o, PlayerObject* p, cocos2d::CCPoint was);
     void onSpawn(GJBaseGameLayer* l, GameObject* o);         // a trigger that waits for another one is set off
     void paused();                                          // the game is about to let go of every button
+    void refeed(std::vector<sim::Event> const& ev, bool exact) { m_plan.events = ev; m_plan.length = 0; if (!exact) m_nextFix = m_plan.fixes.size(); m_loose = !exact; done = false; } // plays these inputs after the next reset; exact: they are the recorded ones
     void restarted();                                       // back to the start of the level
     void restored(int tick);                                // back to a checkpoint
     // The game draws a new random seed from the clock on every reset; called right after it did.
@@ -57,7 +58,7 @@ private:
     void letGo(GJBaseGameLayer* l); void correct(int k); void ended(GJBaseGameLayer* l);
     void capture(GJBaseGameLayer* l, int k, uint8_t press); void movers(int k, float px); void early(); sim::State state(GJBaseGameLayer* l, int k) const;
     std::optional<sim::State> m_early; // the state before the first input that came in between two ticks
-    GJBaseGameLayer* m_layer = nullptr; RunPlan m_plan; Run m_run, m_best; int m_count = 0; bool m_halfOpen = false, m_sync = false, m_dead = false, m_call = false, m_fixNext = false, m_between = false, m_wasPaused = false; bool m_moved2 = false; float m_full = 0; double m_prog = 0, m_raw = 0, m_scale = 1; // m_full: a whole tick in the player's time unit, m_prog: how much of it has passed, m_raw and m_scale: corrects m_full if the game's two units ever differ
+    GJBaseGameLayer* m_layer = nullptr; RunPlan m_plan; Run m_run, m_best; int m_count = 0; bool m_halfOpen = false, m_sync = false, m_dead = false, m_call = false, m_fixNext = false, m_between = false, m_wasPaused = false, m_loose = false; bool m_moved2 = false; float m_full = 0; double m_prog = 0, m_raw = 0, m_scale = 1; // m_full: a whole tick in the player's time unit, m_prog: how much of it has passed, m_raw and m_scale: corrects m_full if the game's two units ever differ
     double m_callFrac = 0, m_x0 = 0, m_dx = 0;
     size_t m_next = 0, m_nextFix = 0, m_scan = 0; uint64_t m_seed = 0; macro::Fix m_now[2]; std::vector<uint8_t> m_press; std::vector<std::pair<float, uint32_t>> m_movable;
 };

@@ -9,7 +9,7 @@ enum class Kind { Box, Button, Text, Toggle, Bar, Row };
 enum class Look { Green, Blue, Red, Grey, Dark, Gold, White, Soft, Custom };
 enum class Align { Left, Centre, Right };
 enum Id { None, TabResults, TabMacros, TabGoal, TabOptions, Record, Stop, Import, GoMacros, Analyse, PickMode, CancelPick, Export, Instant, AutoSend,
-    PickRow, PagePrev, PageNext, Play, AnalyseRow, Edit, Rename, Duplicate, ExportRow, Delete,
+    AutoBeat, PickRow, PagePrev, PageNext, Play, AnalyseRow, Edit, Rename, Duplicate, ExportRow, Delete,
     Back, Save, Minus10, Minus1, Plus1, Plus10, Flip, Add, DelInput, Note, SetEnd, Rerecord,
     Flag, GoalMinus, GoalPlus, Section, Suggest, Apply, ImportLevel,
     OptMarkers, OptCounter, OptComments, OptFuture, OptFree, OptFrames, SizeMinus, SizePlus, OptDrift, RateMinus, RatePlus, More };
@@ -19,7 +19,7 @@ struct Row { std::string left, right; bool on = false, dim = false; bool button 
 struct Model {
     Page page = Page::Results; bool editor = false;
     // results
-    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false; int accuracy = 1; bool deep = false, choose = false; float progress = 0; // accuracy: quick, precise, max; deep: MAX is at work in the background, choose: Analyse was pressed and asks which one
+    bool haveRun = false, haveResults = false, busy = false, recording = false, playing = false; int accuracy = 1, checked = 0; bool deep = false, choose = false; float progress = 0; // accuracy: quick, precise, max, real game; checked: windows measured by the game; deep: MAX is at work in the background, choose: Analyse was pressed and asks which one
     std::string run, runInfo, value, unit; std::vector<std::pair<std::string, std::string>> facts; layout::Style style = layout::Style::Whole; std::vector<int> counts; std::string warning;
     // macros, inputs, suggestions: already cut to one page
     std::vector<Row> rows; int pageNo = 0, pages = 1, selected = -1; bool instant = false, autoSend = false; std::string empty, title, section, target; bool flag = false, dirty = false;
@@ -27,7 +27,7 @@ struct Model {
     bool markers = true, counter = true, comments = true, future = false, free = false, drift = true; std::string frames, size, screen, rate;
 };
 inline constexpr int kRows = 5;
-inline constexpr char const* kAccuracy[] = {"Quick", "Precise", "Max"};
+inline constexpr char const* kAccuracy[] = {"Quick", "Precise", "Max", "Real game"};
 
 inline std::vector<Item> build(Model const& m) {
     std::vector<Item> o; constexpr float L = 12, R = kW - 12, mid = kW / 2;
@@ -52,10 +52,10 @@ inline std::vector<Item> build(Model const& m) {
         float g = 6, w = (R - L - g * (t.size() - 1)) / t.size(); for (size_t i = 0; i < t.size(); i++) btn(std::get<0>(t[i]), std::get<1>(t[i]), L + w / 2 + i * (w + g), 232, w, 22, std::get<2>(t[i]) == m.page ? Look::Green : Look::Grey);
     }
     if (m.choose && !m.recording && !m.playing && (m.page == Page::Results || m.page == Page::Macros)) {
-        static constexpr char const* what[][2] = {{"Seconds. Windows can come", "out a little too small"}, {"The normal choice,", "for numbers you can use"}, {"The furthest search. Slow, but", "you can play or leave meanwhile"}};
-        box(mid, 114, R - L, 200); text("How precise?", mid, 196, 340, 0.6f, Align::Centre, Look::Gold);
-        for (int i = 0; i < 3; i++) { float y = 160 - i * 40.f; btn(PickMode, kAccuracy[i], 82, y, 116, 32, i == m.accuracy ? Look::Green : Look::Blue, i); text(what[i][0], 152, y + 7, 246, 0.36f); text(what[i][1], 152, y - 7, 246, 0.36f); }
-        btn(CancelPick, "Cancel", mid, 36, 110, 24, Look::Grey); return o;
+        static constexpr char const* what[][2] = {{"Seconds. Windows can come", "out a little too small"}, {"The normal choice,", "for numbers you can use"}, {"The furthest search. Slow, but", "you can play or leave meanwhile"}, {"The game itself tries every timing.", "Most accurate, takes minutes"}};
+        box(mid, 114, R - L, 200); text("How precise?", mid, 200, 340, 0.55f, Align::Centre, Look::Gold); int n = m.editor ? 3 : 4; // the game can only be asked in a level
+        for (int k = 0; k < n; k++) { int i = m.editor ? k : (k + 3) % 4; float y = m.editor ? 160 - k * 40.f : 172 - k * 34.f; btn(PickMode, kAccuracy[i], 84, y, 122, m.editor ? 32 : 30, i == m.accuracy ? Look::Green : Look::Blue, i); text(what[i][0], 152, y + 7, 246, 0.36f); text(what[i][1], 152, y - 7, 246, 0.36f); }
+        btn(CancelPick, "Cancel", mid, 34, 110, 24, Look::Grey); return o;
     }
     switch (m.page) {
     case Page::Results:
@@ -86,7 +86,8 @@ inline std::vector<Item> build(Model const& m) {
     case Page::Macros: {
         if (m.recording || m.playing) btn(Stop, "Stop", L + 40, 205, 80, 24, Look::Red); else if (m.editor) btn(Import, "Import", L + 40, 205, 80, 24, Look::Blue); else btn(Record, "Record", L + 40, 205, 80, 24, Look::Red);
         if (!m.editor || m.recording || m.playing) btn(Import, "Import", L + 119, 205, 70, 24, Look::Blue);
-        tog(Instant, "Instant checks", 223, 205, 98, m.instant); tog(AutoSend, "Auto analyse", 340, 205, 126, m.autoSend);
+        if (m.editor || m.recording || m.playing) { tog(Instant, "Instant checks", 223, 205, 98, m.instant); tog(AutoSend, "Auto analyse", 340, 205, 126, m.autoSend); }
+        else { btn(AutoBeat, "Auto beat", 209, 205, 74, 24, Look::Green); tog(Instant, "Instant checks", 288, 205, 80, m.instant); tog(AutoSend, "Auto analyse", 370, 205, 80, m.autoSend); }
         list(189, PickRow); pager(49); if (m.selected >= 0) text(m.section, mid + 60, 49, 260, 0.28f, Align::Centre, Look::Soft);
         auto on = [&](Look k) { return m.selected >= 0 ? k : Look::Dark; };
         strip({{Play, "Play", m.editor ? Look::Dark : on(Look::Green)}, {AnalyseRow, "Analyse", on(Look::Blue)}, {Edit, "Edit", on(Look::Grey)}, {Rename, "Rename", on(Look::Grey)}, {Duplicate, "Copy", on(Look::Grey)}, {ExportRow, "Export", on(Look::Grey)}, {Delete, "Delete", on(Look::Red)}}, 21, 24); break;

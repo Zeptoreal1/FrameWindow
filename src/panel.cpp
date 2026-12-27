@@ -4,6 +4,7 @@
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <Geode/utils/async.hpp>
+#include "autobeat.hpp"
 using namespace geode::prelude;
 using ui::Id; using ui::Look; using ui::Page;
 
@@ -68,11 +69,11 @@ ui::Model Panel::model() {
     m.run = s.goalOn ? "Route to the flag" : s.macroName.empty() ? "Your playtest" : s.macroName; m.runInfo = m.recording || m.playing ? fmt::format("{} inputs, {}", rec.inputs(), clock(rec.ticks() / 240.0)) : fmt::format("{} inputs, {}", s.events.size(), clock(s.events.empty() ? 0 : s.events.back().tick / 240.0));
     auto& r = s.result.report; auto& q = s.result.numbers; auto st = m.style;
     if (r && q) {
-        m.haveResults = true; m.counts.assign(layout::rows(st) + 1, 0); int bad = 0, dead = 0, hard = -1; for (int i = 0; i < int(r->windows.size()); i++) { auto& w = r->windows[i]; bad += w.suspect; dead += layout::impossible(w); if (!w.analysed || w.main < 0 || w.open()) continue; m.counts[layout::rowOf(w, st)]++; if (hard < 0 || w.width() < r->windows[hard].width()) hard = i; }
+        m.haveResults = true; m.counts.assign(layout::rows(st) + 1, 0); int bad = 0, dead = 0, hard = -1; for (int i = 0; i < int(r->windows.size()); i++) { auto& w = r->windows[i]; bad += w.suspect; m.checked += w.real; dead += layout::impossible(w); if (!w.analysed || w.main < 0 || w.open()) continue; m.counts[layout::rowOf(w, st)]++; if (hard < 0 || w.width() < r->windows[hard].width()) hard = i; }
         m.unit = "NaNDL precision"; auto& t = q->sol.stats; auto big = [](double v) { return v < 1e6 ? fmt::format("{:.0f}", v) : fmt::format("{:.2e}", v); };
         if (q->sol.ok) { m.value = fmt::format("{:.2f}", q->sol.L); double lg = t.logP / std::log(10.); m.facts = {{"Chance per try", lg > -6 ? fmt::format("{:.3g}%", t.success() * 100) : fmt::format("10^{:.0f}", lg)}, {"Average tries", big(t.attempts())}, {"Time per try", fmt::format("{:.2f}s", t.attemptTime)}}; } else { m.value = "-"; m.unit = q->sol.error; }
         if (hard >= 0) { auto& w = r->windows[hard]; auto v = layout::size(w, s.refined() ? layout::Style::Sub : st); m.facts.push_back({fmt::format("Hardest: #{}", hard + 1), fmt::format("{} frames", layout::num(v))}); m.facts.push_back({"That is", fmt::format("{:.2f} ms", layout::ms(v))}); double hz = Frames::get().hz(); auto at = layout::atRate(r->windows, hz); m.facts.push_back({fmt::format("Missable at {:.0f} FPS", hz), fmt::format("{} of {}", at.miss, at.count)}); }
-        if (r->deathTick >= 0) m.warning = fmt::format("This run dies at {:.2f}s", (r->deathTick - r->checkpoints[0].tick) / 240.0); else if (s.result.noRoute) m.warning = "No route to the flag was found"; else if (dead) m.warning = bad ? fmt::format("{} inputs impossible (x), {} differ from the game (?). Export lists why", dead, bad) : fmt::format("{} inputs are impossible now (x)", dead); else if (bad) m.warning = fmt::format("{} timings differ from the game (?). Export lists why", bad);
+        if (r->deathTick >= 0) m.warning = fmt::format("This run dies at {:.2f}s", (r->deathTick - r->checkpoints[0].tick) / 240.0); else if (s.result.noRoute) m.warning = "No route to the flag was found"; else if (dead) m.warning = bad ? fmt::format("{} impossible (x), {} differ from the game (?). Analyse with Real game settles them", dead, bad) : fmt::format("{} inputs are impossible now (x)", dead); else if (bad) m.warning = fmt::format("{} timings differ from the game (?). Analyse with Real game settles them", bad); else if (m.checked) m.warning = fmt::format("{} of {} inputs measured in the real game", m.checked, r->windows.size());
     }
     if (m.deep) m.warning = fmt::format("MAX is at work{}: {:.0f}%. Play on or leave, it will tell you when it is done", Deep::get().sameLevel(m_layer->m_level) ? "" : " on " + Deep::get().name(), Deep::get().progress() * 100);
     m_rowFiles.clear(); auto cut = [&](int n) { m.pages = std::max(1, (n + ui::kRows - 1) / ui::kRows); m_listPage = std::clamp(m_listPage, 0, m.pages - 1); m.pageNo = m_listPage; return std::pair{m_listPage * ui::kRows, std::min(n, (m_listPage + 1) * ui::kRows)}; };
@@ -130,12 +131,14 @@ void Panel::act(Id id, int arg) {
     case Id::Analyse: if (s.events.empty() && !s.goalOn) return note("Record a run or pick a macro first"); m_choose = 1; break;
     case Id::AnalyseRow: if (open()) m_choose = 2; break;
     case Id::PickMode: {
-        if (!choosing) return; auto kind = ::Kind(std::clamp(arg, 0, 2)); auto& deep = Deep::get(); auto x = choosing == 2 ? open() : nullptr; if (choosing == 2 && !x) return;
+        if (!choosing) return; auto kind = ::Kind(std::clamp(arg, 0, 3)); auto& deep = Deep::get(); auto x = choosing == 2 ? open() : nullptr; if (choosing == 2 && !x) return;
         if (choosing == 1 && kind == ::Kind::Max && deep.working(s, m_layer->m_level)) return note("MAX is still working on this run");
         if (deep.running() && deep.sameLevel(m_layer->m_level)) deep.stop(); s.mode = kind; go(Page::Results);
+        if (kind == ::Kind::Real) { if (m_layer->m_isEditor) return; if (x) s.use(*x, m_file); return run(Command::Real, x); }
         if (x) { s.use(*x, m_file); run(Command::Analyse, x); } else if (s.trace && !m_layer->m_isEditor) s.analyse(0, 0, true); else run(Command::Analyse);
         break; }
     case Id::CancelPick: break;
+    case Id::AutoBeat: if (autobeat::ask(m_layer->m_level)) { m_file = lib.list().front().file; m_listPage = 0; } break;
     case Id::Instant: flip("instant-checkpoints"); break; case Id::AutoSend: flip("auto-send"); break;
     case Id::PagePrev: m_listPage--; break; case Id::PageNext: m_listPage++; break;
     case Id::PickRow: if (m_page == Page::Macros) { if (arg < int(m_rowFiles.size())) m_file = m_rowFiles[arg]; } else m_input = m_listPage * ui::kRows + arg; break;

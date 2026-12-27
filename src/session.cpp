@@ -1,5 +1,6 @@
 #include "session.hpp"
 #include "deep.hpp"
+#include "real.hpp"
 #include <Geode/loader/Mod.hpp>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -35,7 +36,8 @@ void Worker::work(Job& j, uint64_t gen) {
     // only this thread builds the index, so the copy handed over by the game thread can stay flat
     auto lv = std::make_shared<Level>(*j.level); lv->world.build(); j.level = lv;
     std::shared_ptr<std::vector<sim::State>> trace; std::shared_ptr<Check const> check;
-    auto post = [&](Report const& r, bool final, bool nums, std::vector<Advice> adv = {}, bool advReady = false, bool noRoute = false) {
+    auto post = [&](Report const& given, bool final, bool nums, std::vector<Advice> adv = {}, bool advReady = false, bool noRoute = false) {
+        Report r = given; if (j.measured && !j.goal) measure::apply(r.windows, *j.measured);
         Outcome o; o.gen = gen; o.level = j.level; o.report = std::make_shared<Report const>(r); o.final = final; o.advice = std::move(adv); o.adviceReady = advReady; o.noRoute = noRoute; o.trace = trace; o.check = check;
         int n = 0, d = 0; for (size_t i = 0; i < r.windows.size(); i++) { n++; d += r.windows[i].analysed && (j.mode == Kind::Quick || r.windows[i].precise); }
         o.progress = final || !n ? 1.f : float(d) / n;
@@ -295,8 +297,9 @@ void Session::analyse(int delayMs, int advise, bool fresh) {
     j.precise.lookahead = std::max(2, i("lookahead")); j.precise.adjust = i("adjust"); j.precise.refine = i("refine"); j.precise.budget = i("budget");
     bool sub = fine(); j.quick.reach = j.precise.reach = easy ? std::max(layout::kEasyReach, i("max-shift")) : 0; j.quick.fine = sub ? 4 : 0; j.precise.fine = sub ? 8 : 0; if (sub != lastFine) { j.prev.reset(); j.prevLevel.reset(); } lastFine = sub;
     // MAX: a quick look now, the real thing on its own thread. Later edits only redo what they touch, as Precise does.
-    bool deep = mode == Kind::Max && fresh && !goalOn && !advise; j.mode = mode == Kind::Max ? Kind::Precise : mode; j.delayMs = delayMs; if (delayMs) edits++; j.x0 = x0; j.x1 = x1; if (goalOn) j.goal = goal;
-    j.adviseTarget = advise; j.relate = m->getSettingValue<bool>("comments"); j.fresh = fresh; j.calc = calc(); j.calcRefined = sub || m->getSettingValue<bool>("calc-refined");
+    bool deep = mode == Kind::Max && fresh && !goalOn && !advise; j.mode = mode == Kind::Max || mode == Kind::Real ? Kind::Precise : mode; j.delayMs = delayMs; if (delayMs) edits++; j.x0 = x0; j.x1 = x1; if (goalOn) j.goal = goal;
+    j.adviseTarget = advise; j.relate = m->getSettingValue<bool>("comments") && !Real::get().on(); j.fresh = fresh; j.calc = calc(); j.calcRefined = sub || m->getSettingValue<bool>("calc-refined");
+    if (!goalOn && !advise) { findMeasured(j.events); j.measured = measured; }
     if (deep) {
         Job k = j; k.mode = Kind::Max; k.prev.reset(); k.prevLevel.reset(); auto p = Params::max(); p.maxShift = std::max(p.maxShift, i("max-shift")); p.lookahead = std::max(p.lookahead, i("lookahead")); p.adjust = std::max(p.adjust, i("adjust")); p.fine = sub ? 16 : 0; k.precise = p;
         auto pl = PlayLayer::get(); auto ed = LevelEditorLayer::get(); Deep::get().start(std::move(k), *this, pl ? pl->m_level : ed ? ed->m_level : nullptr);
@@ -311,6 +314,15 @@ void Session::tick() {
     Outcome r; if (!Worker::get().poll(r) || r.gen != gen) return;
     if (!r.numbers) r.numbers = result.numbers;
     take(std::move(r));
+}
+static asp::fs::Path measuredFile(uint64_t key) { auto d = Mod::get()->getSaveDir() / "measured"; (void)file::createDirectoryAll(d); return d / fmt::format("{:016x}.win", key); }
+void Session::findMeasured(std::vector<sim::Event> const& ev) {
+    if (base.world.objs.empty()) return; auto key = measure::keyOf(ev, base.world); if (key == measuredKey) return; measuredKey = key; measured.reset(); std::vector<Window> w;
+    if (auto d = file::readBinary(measuredFile(key)); d.isOk() && measure::load(d.unwrap(), key, ev.size(), w)) measured = std::make_shared<std::vector<Window> const>(std::move(w));
+}
+void Session::keep(std::vector<Window> const& w) {
+    if (!result.report || w.size() != result.report->events.size()) return; findMeasured(result.report->events); auto all = measured && measured->size() == w.size() ? *measured : std::vector<Window>(w.size()); for (size_t i = 0; i < w.size(); i++) if (w[i].real) all[i] = w[i]; // a stopped one adds to what was there
+    if (file::writeBinary(measuredFile(measuredKey), measure::save(measuredKey, all)).isErr()) log::warn("the measured windows could not be saved"); measured = std::make_shared<std::vector<Window> const>(std::move(all));
 }
 void Session::setFrac() { hasFrac = std::any_of(events.begin(), events.end(), [](auto& e) { return e.frac > 0; }); }
 void Session::take(Outcome r) {

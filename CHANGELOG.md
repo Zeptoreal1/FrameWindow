@@ -1,3 +1,19 @@
+# v0.7.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.
+
+## Added
+- **Real game**, a fourth choice after Analyse. The game itself tries every timing, so wrong simulated physics cannot cause `x` or `?`
+  any more. The method is that of [Auto Frame Window](https://github.com/declanjhaveri-cloud/auto-frame-window) (open source), with
+  attempts from a checkpoint near each input instead of the start of the level, and later inputs re-timed the way a player would.
+  Results are saved per run. Macros from other bots that count frames differently are tried up to 2 frames shifted.
+- **Auto beat** on the Macros page: brings in the run [GD Solver](https://github.com/gdsolver/gdsolver) found, ready to play and analyse.
+  New solutions are also added when the level is opened. Its solution files can be imported by hand too.
+
+## Changed
+- The overlay and counter update once per drawn frame, however often a solver steps the level in between.
+- Export says which windows were measured in the game (`measuredInGame`).
+
 # v0.6.3-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.

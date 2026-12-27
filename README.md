@@ -16,7 +16,13 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
   If a playback stops matching its recording, you get the exact percent and tick, and whether position, speed, gravity or mode differed.
 - **Help:** hold any button for half a second to read what it does. Every setting has a description as well.
 - **Sounds:** a bell for hard inputs, a buzzer for impossible ones (setting *Sounds*).
-- **Analyse** asks how precise: Quick, Precise or Max.
+- **Analyse** asks how precise: Real game, Quick, Precise or Max.
+- **Real game** (levels only): the game itself plays every input again, a frame earlier or later each time, until the player dies. The
+  windows are then the game's and not a simulation's. It runs as fast as the phone can with the level hidden, and takes minutes.
+  Pause stops it and keeps the finished inputs; the results are saved and come back when the same run is analysed again.
+  Switch other bots, noclip and speedhacks off for it.
+- **Auto beat** (Macros page): fetches the run that [GD Solver](https://github.com/gdsolver/gdsolver) found for this level. That is a
+  separate mod which beats levels by itself: install it, press the level's play button, *Solve*, *Start*. 64-bit only, no platformer.
 - **MAX:** the furthest search, on a thread of its own at low priority. Quick numbers
   come first; go on playing or leave the level meanwhile. When it is done a card comes up top left with **Play?** and 20 seconds on
   the clock. During an attempt the card only shows for a moment and the clock waits until you pause. If you let it run out, the
@@ -24,7 +30,7 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
 - **Instant checks** (off by default): every press of the checkpoint button places a checkpoint, with no cooldown.
   The Macros page shows how long they take on your phone.
 - **Editor:** round button > Quick / Precise / Max / Set Goal. Playtest a run or load a macro first; Set Goal needs neither.
-- Import: `.gdr2`, `.gdr`, `.json`, `.cml` (not tried with a real file), `frame down p2` text. Not `.slc`.
+- Import: `.gdr2`, `.gdr`, `.json`, `.cml` (not tried with a real file), `frame down p2` text, GD Solver solutions. Not `.slc`.
 
 ## What the numbers mean
 Pink = under one frame, such as `0.25`. `-` behind the number = release, no sign = click. Grey `x` = no tested timing survives. `+` reached the search limit. `~` has other, separate
@@ -40,7 +46,11 @@ getting as far as it did is enough. The last input before that end gets no numbe
 range are left out of the precision figure.
 
 ## Known limits
-- Timings come from a re-implementation of GD physics (`core/sim.cpp`), started from the game's recorded state in levels.
+- *Real game* has so far only been run against a stand-in for the game (`tests/measured.hpp`), whose hitboxes were different from
+  what the simulation believed. Of the windows of 8 frames or less there, 33 of 40 came out exactly and 38 within one frame; the
+  simulation alone got none. When a moved input needs unusual re-timing afterwards, the window can come out narrower than a full search finds.
+  An input is only measured if the game first repeats the unmoved run from a checkpoint; otherwise the simulated number stays.
+- Quick, Precise and Max: timings come from a re-implementation of GD physics (`core/sim.cpp`), started from the game's recorded state in levels.
   Its rules and constants follow published reconstructions of the 2.2091 game code (see `LICENSES.md`): all eight modes, both
   sizes, five speeds, orbs, pads, portals, slopes, dashes, dual, the special blocks, teleport orbs, gravity triggers, force blocks,
   reversed and rotated gameplay, and platformer movement. The numbers are checked by hand

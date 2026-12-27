@@ -104,8 +104,15 @@ Macro readMacro(std::vector<uint8_t> const& d) {
             if (i == d.size()) throw std::runtime_error("file is empty");
             if (d[i] == '{') { m.format = "json"; Js j{(char const*)d.data(), (char const*)d.data() + d.size()}; addTree(m, j.val()); }
             else if ((d[i] & 0xf0) == 0x80 || d[i] == 0xde || d[i] == 0xdf) { m.format = "gdr"; Rd r{d.data(), d.data() + d.size()}; addTree(m, pack(r)); }
+            else if (std::string s(d.begin(), d.end()); s.starts_with("input=") || s.find("\ninput=") != s.npos) { // GD Solver: input=<tick>,<buttons>, bit 0 player 1 and bit 1 player 2
+                m.format = "gdsolver"; int was = 0; for (size_t a = 0; a < s.size();) {
+                    size_t b = s.find('\n', a); if (b == s.npos) b = s.size(); std::string l = s.substr(a, b - a); a = b + 1; int t = 0, now = 0;
+                    if (l.starts_with("attempt=")) { m.events.clear(); was = 0; } // only the last attempt is the one that gets through
+                    else if (std::sscanf(l.c_str(), "input=%d,%d", &t, &now) == 2 && t >= 0) { for (int q = 0; q < 2; q++) if ((now ^ was) >> q & 1) m.events.push_back({t, bool(now >> q & 1), q == 1}); was = now; }
+                }
+            }
             else {
-                m.format = "text"; std::string s(d.begin(), d.end()); size_t a = 0; bool first = true;
+                m.format = "text"; size_t a = 0; bool first = true;
                 while (a < s.size()) {
                     size_t b = s.find('\n', a); if (b == s.npos) b = s.size();
                     std::string l = s.substr(a, b - a); a = b + 1; int dn = 0, p2 = 0; double fr = 0;
@@ -171,7 +178,7 @@ std::string exportJson(analysis::Report const& r, nandl::Settings const& s, bool
         auto& e = r.events[i]; auto& w = r.windows[i];
         add("      {\"tick\": %d, \"subTick\": %.6g, \"time\": %.9g, \"type\": \"%s\", \"button\": \"%s\", \"player\": %d, \"analysed\": %s", e.tick, e.frac, (e.tick - base + e.frac) / 240.0, e.down ? "press" : "release", sim::nameOf(e.button), e.p2 ? 2 : 1, w.analysed ? "true" : "false");
         if (w.analysed) {
-            add(", \"measuredTicks\": %d, \"refinedTicks\": %.4f, \"searchLimited\": %s, \"budgetExceeded\": %s, \"mismatch\": %s, \"intervals\": [", w.ticks(), w.width(), w.capLo || w.capHi ? "true" : "false", w.incomplete ? "true" : "false", w.suspect ? "true" : "false");
+            add(", \"measuredTicks\": %d, \"refinedTicks\": %.4f, \"searchLimited\": %s, \"budgetExceeded\": %s, \"mismatch\": %s, \"measuredInGame\": %s, \"intervals\": [", w.ticks(), w.width(), w.capLo || w.capHi ? "true" : "false", w.incomplete ? "true" : "false", w.suspect ? "true" : "false", w.real ? "true" : "false");
             for (size_t k = 0; k < w.parts.size(); k++) add("%s{\"earliest\": %d, \"latest\": %d, \"refinedEarliest\": %.4f, \"refinedLatest\": %.4f}", k ? ", " : "", w.parts[k].lo, w.parts[k].hi, w.parts[k].rlo, w.parts[k].rhi);
             o += "]";
         }
