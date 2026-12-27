@@ -989,6 +989,7 @@ class $modify(PlayLayer) {
             PlayLayer::destroyPlayer(player, object);
             return;
         }
+        hairline::died(object);   // Hairline: the live view
         // cfg killersite=1: built before the original call, written after it (see below).
         char siteBuf[256];
         bool siteArmed = false;

@@ -1,3 +1,19 @@
+# v0.9.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only, not in the real game.
+
+## Added
+- **Auto beat shows itself playing.** Instead of a page with a percentage you see the level with its own sprites, every hitbox, your icon and
+  its path. It plays the solver's last try in the game at normal speed, from 8 seconds before the end, and goes on to newer ones.
+- **Fix macro.** When a macro from another bot or a simulator dies, Hairline offers to repair it: each input is moved as little as possible, and
+  a tap is added or left out only where that is not enough. Works in the background; the result is saved as a new macro.
+- The separate GD Solver mod can be removed with one tap. Hairline asks once at the main menu, and when you press Auto beat.
+- A second demo: a whole level with its repaired macro (`demo/parallax`).
+
+## Limits
+- The live view shows moving objects where they start, and leaves out triggers, particles and extra sprite layers.
+- Fix macro only knows the movement of objects after an Analyse run, so it works best on levels without moving parts.
+
 # v0.8.0-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was not run in the real game.

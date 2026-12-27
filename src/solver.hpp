@@ -1,5 +1,6 @@
 #pragma once
 #include <Geode/Geode.hpp>
+#include "../core/tape.hpp"
 // The built-in GD Solver (gdsolver/, MIT) as the rest of Hairline sees it. 64-bit only: solver_none.cpp stands in elsewhere.
 namespace solverhost {
 struct Facts { bool read = false, platformer = false, twoPlayer = false, random = false; int coins = 0; uint64_t hash = 0; bool partial = false; };
@@ -15,6 +16,7 @@ Facts facts(GJGameLevel* level);
 void start(GJGameLevel* level, Facts const& f, bool carryOn); // opens the level again, with the solver at the controls
 bool claims(GJGameLevel* level);   // the PlayLayer being made for this level is, or is about to be, the solver's
 State state();
+tape::TryPtr lastTry();              // what the game did in the solver's latest try, for watching
 bool hidden(); bool settled();     // off screen, and no scene change on its way
 void hide(); void show();
 void quit();                       // on screen: leave the level; off screen: just end it

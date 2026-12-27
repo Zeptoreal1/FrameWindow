@@ -1,4 +1,6 @@
 #include "levels.hpp"
+#include "../core/mend.hpp"
+#include "../core/tape.hpp"
 #include "../core/formats.hpp"
 #include "../core/help.hpp"
 #include <gdr/gdr.hpp>
@@ -346,7 +348,7 @@ static void panel() { // every page, with the longest text it can meet
         int seen = 0; char const* phases[] = {"solving on the level itself", "verifying the first plan in the game", "watching the level run itself, to see what moves", "recording the moving geometry to the end of the level", "taking the game's starting row of a two-player level", "solving the next piece", "replaying the solution", ""};
         for (int v = 0; v < 192; v++) {
             Beat b; b.is = Beat::Is(v % 3); b.level = "Sonic Wave Infinity X"; b.note = v % 3 == 1 ? "It is in your macros" : "Its best run is kept"; b.done = v & 1 ? 1 : .999f; b.step = v & 2 ? 1 : .5f; b.round = v & 4 ? 12345 : 0; b.seconds = v & 8 ? 359999 : 5; b.left = 20; b.searching = v & 16; b.section = v & 32; b.keeps = v % 5; b.phase = phases[v / 3 % 8];
-            struct Sheet { std::vector<Item> o; float w, h, top; }; for (auto& s : {Sheet{beatPage(b), kW, kH, kH - 34}, Sheet{beatStrip(b), kStripW, kStripH, kStripH}, Sheet{beatCard(b), kBeatW, kBeatH, kBeatH}}) {
+            struct Sheet { std::vector<Item> o; float w, h, top; }; for (auto& s : {Sheet{beatPage(b), kW, kH, kH - 34}, Sheet{beatWatch(b), kWatchW, kWatchH, kWatchH}, Sheet{beatStrip(b), kStripW, kStripH, kStripH}, Sheet{beatCard(b), kBeatW, kBeatH, kBeatH}}) {
                 auto rect = [](Item const& i) { float x = i.x; if (i.kind == ui::Kind::Text) x += i.align == Align::Left ? i.w / 2 : i.align == Align::Right ? -i.w / 2 : 0; return Rect{x, i.y, i.w, i.h}; }; seen++;
                 for (size_t a = 0; a < s.o.size(); a++) {
                     auto& i = s.o[a]; auto r = rect(i); CHECK(r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= s.w && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= s.top, "auto beat: '%s' leaves its sheet", i.s.c_str());
@@ -594,8 +596,25 @@ static void again() { // Analyse again, on an unchanged level, as often as you l
     }
     CHECK(runs >= 5 && ghosts > 0, "%d runs", runs); std::printf("  %d recordings analysed four times each: %d windows compared, nothing changed and nothing was cut\n", runs, inputs);
 }
+static void tapes() { // Auto beat's live view: which try is shown, and how it is played
+    using namespace tape; auto at = [](float x, float y = 105) { Step s; s.x = x; s.y = y; return s; }; Recorder r; for (int t = 1; t <= 500; t++) r.add(t, at(t)); CHECK(!r.last(), "nothing to show while the first try runs"); r.died();
+    auto a = r.last(); CHECK(a && a->died && a->steps.size() == 500 && a->reached() == 500, "the first try, whole"); r.died(); CHECK(r.last() == a, "dying twice is one death");
+    for (int t = 301; t <= 900; t++) r.add(t, at(t, 200)); r.close(); auto b = r.last(); CHECK(b != a && !b->died && b->steps.size() == 900 && b->steps[299].y == 105 && b->steps[300].y == 200, "from a checkpoint: what came before is shared"); CHECK(a->steps.size() == 500 && a->steps[300].y == 105, "the old one is left alone");
+    for (int t = 1; t <= 200; t++) r.add(t, at(t)); r.died(); CHECK(r.last() == b, "a short look around does not replace it"); r.add(5000, at(5000)); for (int t = 5001; t < 5200; t++) r.add(t, at(t)); r.died(); CHECK(r.last()->steps.size() == 200 && r.last()->reached() == 5199, "begun in the middle"); r.add(-1, at(0)); r.add(1LL << 40, at(0));
+    tape::Player p; p.run(.016, nullptr); CHECK(!p.ready(), "nothing yet"); auto big = std::make_shared<Try>(); for (int t = 0; t < 4800; t++) big->steps.push_back(at(t, 105 + (t > 3000 ? 300 : 0))); p.run(.016, big); CHECK(p.ready() && std::abs(double(p.index()) - (4799 - 1920)) < 2, "starts 8 seconds before the end (%zu)", p.index());
+    double secs = 0; while (!p.ended() && secs < 20) { p.run(1 / 60., big); secs += 1 / 60.; float d = std::abs(p.camY(320) - p.now().y); CHECK(p.now().y < 160 || d <= 90.01f, "the player stays on screen (%.0f)", d); } CHECK(std::abs(secs - 8) < .1, "at normal speed (%.2f s)", secs); CHECK(p.camY(320) >= 180, "the ground stays at the bottom");
+    for (int i = 0; i < 40; i++) p.run(1 / 60., a); CHECK(p.playing() == big, "the end stays a moment"); for (int i = 0; i < 12; i++) p.run(1 / 60., a); CHECK(p.playing() == a && p.index() < 60, "then the newer try, from its start when it is short"); p.run(1e9, a); CHECK(p.index() <= 499, "a long pause does no harm");
+    std::printf("  live view: tries, checkpoints and playback\n");
+}
+static void repairs() { // a macro made for slightly different physics
+    using namespace analysis; B b; b.l.world.ground = 90; auto& p = b.l.start.p[0]; p.y = 105; p.floorY = 90; p.ground = p.standing = true; for (int k = 0; k < 14; k++) for (int q = 0; q < 3; q++) b.spike(420 + 300.f * k + 30 * q, 105); auto lv = b.done(1 << 20); float end = 420 + 300 * 14; int stop = 8000; std::vector<Event> good; for (int k = 0; k < 14; k++) { int t = int((450 + 300 * k - 66) / 311.58 * 240); good.push_back({t, true}); good.push_back({t + 6, false}); }
+    auto plays = mend::play(*lv, good, end, stop); CHECK(plays.whole, "the run itself gets through (died at %.0f)", plays.x); auto same = mend::repair(*lv, good, end, stop); CHECK(same.whole && same.added == 0 && same.dropped == 0, "a good macro stays as it is");
+    int fixed = 0; std::mt19937 rng(5); for (int n = 0; n < 6; n++) { auto bad = good; for (size_t i = 0; i < bad.size(); i += 2) { int d = int(rng() % 19) - 9; bad[i].tick += d; bad[i + 1].tick += d; } if (mend::play(*lv, bad, end, stop).whole) { fixed++; continue; } auto r = mend::repair(*lv, bad, end, stop, 20, 400); auto again = mend::play(*lv, r.events, end, stop); CHECK(r.whole == again.whole, "what it says is what happens"); bool order = true; for (size_t i = 1; i < r.events.size(); i++) order &= r.events[i].tick >= r.events[i - 1].tick; CHECK(order, "inputs stay in order"); fixed += r.whole; } CHECK(fixed == 6, "shaken macros repaired: %d of 6", fixed);
+    std::vector<Event> none; CHECK(!mend::play(*lv, none, end, stop).whole, "no inputs, no way through"); auto e = mend::repair(*lv, none, end, stop); CHECK(e.events.size() == size_t(e.added * 2) || !e.whole, "an empty macro does no harm"); int asked = 0; auto quit = mend::repair(*lv, std::vector<Event>{{700, true}, {706, false}}, end, stop, 12, 400, [&] { return ++asked > 3; }); CHECK(!quit.whole, "it can be stopped");
+    std::printf("  macro repair: %d of 6 shaken macros get through again\n", fixed);
+}
 int main(int argc, char** argv) { // argument: one section, or none for all
-    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"portals", portals}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}, {"measured", measured}};
+    struct { char const* n; void (*f)(); } all[] = {{"numbers", numbers}, {"portals", portals}, {"physics", physics}, {"brute", [] { std::mt19937 g(1); brute(g); }}, {"tight", tight}, {"modes", modes}, {"special", special}, {"incremental", incremental}, {"files", files}, {"fine", fine}, {"macros", macros}, {"panel", panel}, {"gameplay", gameplay}, {"paths", paths}, {"triggers", triggers}, {"follow", follows}, {"rules", rules}, {"relations", relations}, {"ends", ends}, {"again", again}, {"measured", measured}, {"tapes", tapes}, {"repairs", repairs}};
     for (auto& t : all) if (argc < 2 || !std::strcmp(argv[1], t.n)) { auto a = std::chrono::steady_clock::now(); std::puts(t.n); t.f(); std::printf("  [%s took %.1f s]\n", t.n, std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count()); }
     std::printf("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

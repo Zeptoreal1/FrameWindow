@@ -14,6 +14,15 @@
 using namespace p1;
 namespace hairline {
 void cleanUp(char const* why);
+static tape::Recorder s_tape; static long long s_tapeAt = -1; static std::chrono::steady_clock::time_point s_tapeTime;
+void died(GameObject* by) { auto pl = PlayLayer::get(); if (pl && by != pl->m_anticheatSpike && !secsolve::g_active && !g_cfg.noDeathCode && !g_cfg.noDeath) s_tape.died(); }
+void ticked(GJBaseGameLayer* l) { // reads the players after a tick of a try. A section search jumps about between branches, and a look around with deaths off is not a try
+    if (l != PlayLayer::get() || !g_cfg.dpSolve || g_dpShowSolution || g_sessionOver || secsolve::g_active || g_cfg.noDeathCode || g_cfg.noDeath) return; auto p = l->m_player1, q = l->m_player2; if (!p) return;
+    auto mode = [](PlayerObject* p) { return uint8_t(p->m_isShip ? 1 : p->m_isBall ? 2 : p->m_isBird ? 3 : p->m_isDart ? 4 : p->m_isRobot ? 5 : p->m_isSpider ? 6 : p->m_isSwing ? 7 : 0); };
+    if (p->m_isDead) return; tape::Step s; s.x = p->getPositionX(); s.y = p->getPositionY(); s.turn = p->getRotation(); s.mode = mode(p); s.flip = p->m_isUpsideDown; s.held = p->m_jumpBuffered; s.mini = p->m_vehicleSize < 1;
+    if (l->m_gameState.m_isDualMode && q) { s.dual = true; s.y2 = q->getPositionY(); s.turn2 = q->getRotation(); s.mode2 = mode(q); s.flip2 = q->m_isUpsideDown; }
+    s_tape.add(g_tick, s); s_tapeAt = g_tick; s_tapeTime = std::chrono::steady_clock::now();
+}
 enum class Place { Front, Leaving, Off, Coming };
 static Place s_place = Place::Front;
 static geode::Ref<cocos2d::CCScene> s_scene; static geode::Ref<cocos2d::CCArray> s_kids; static bool s_taken = false;
@@ -30,8 +39,8 @@ static void giveKids() {
 // Ends an off-screen scene for good, the way the director would have.
 static void end(cocos2d::CCScene* sc) { if (!sc) return; if (sc->isRunning()) sc->onExit(); sc->cleanup(); }
 static void forgetLayer(PlayLayer* pl) { auto gm = GameManager::get(); if (gm->m_playLayer == pl) gm->m_playLayer = nullptr; if (gm->m_gameLayer == pl) gm->m_gameLayer = nullptr; }
-static void pace() { // a frame of the menus has to stay smooth, a frame of the solving page only has to answer
-    if (!g_started || g_sessionOver || !g_cfg.dpSolve || g_dpShowSolution) return; g_cfg.frameBudgetMs = g_hidden ? 7.0 : 30.0; secsolve::g_sliceMs = g_hidden ? 7 : 20;
+static void pace() { // a frame of the menus has to stay smooth, so does one of the live view
+    if (!g_started || g_sessionOver || !g_cfg.dpSolve || g_dpShowSolution) return; g_cfg.frameBudgetMs = g_hidden ? 7.0 : 16.0; secsolve::g_sliceMs = g_hidden ? 7 : 14;
 }
 static void drop(bool music) {
     if (!g_hidden) return; giveKids(); auto pl = PlayLayer::get(); geode::Ref<cocos2d::CCScene> old = s_scene; bool ours = pl && pl->getParent() == old.data();
@@ -108,13 +117,14 @@ Facts facts(GJGameLevel* level) {
     int id = level->m_levelID.value(); choose(f.hash); long long died = -1; std::string why; auto r = resumestore::find(id, resumeKeyFor(id), died, why); f.partial = r == resumestore::Found::Usable && died > 0; if (r == resumestore::Found::Stale) resumestore::discard(id); return f;
 }
 void start(GJGameLevel* level, Facts const& f, bool carryOn) {
-    boot(); choose(f.hash); resumestore::g_uiContinue = carryOn && f.partial; g_uiMode = UI_MODE_SOLVE; g_uiArmedLevel = level; s_level = level;
+    s_tape.clear(); s_tapeAt = -1; boot(); choose(f.hash); resumestore::g_uiContinue = carryOn && f.partial; g_uiMode = UI_MODE_SOLVE; g_uiArmedLevel = level; s_level = level;
     geode::Loader::get()->queueInMainThread([keep = geode::Ref(level)] {
         if (g_uiArmedLevel != keep.data()) return; if (auto pl = PlayLayer::get()) { pl->pauseSchedulerAndActions(); FMODAudioEngine::sharedEngine()->stopAllMusic(true); }
         cocos2d::CCDirector::get()->getScheduler()->setTimeScale(1); cocos2d::CCDirector::get()->replaceScene(cocos2d::CCTransitionFade::create(0.4f, PlayLayer::scene(keep.data(), false)));
     });
 }
 bool claims(GJGameLevel* level) { return available() && (!g_hidden || g_own) && ((g_started && !g_sessionOver) || (level && g_uiMode == UI_MODE_SOLVE && g_uiArmedLevel == level)); }
+tape::TryPtr lastTry() { if (g_started && s_tapeAt >= 0 && std::chrono::steady_clock::now() - s_tapeTime > std::chrono::milliseconds(300)) { s_tape.close(); s_tapeAt = -1; } return s_tape.last(); }
 State state() {
     State s; s.alive = g_started; if (!g_started) return s; s.showing = g_dpShowSolution; s.solving = g_cfg.dpSolve && !g_dpShowSolution && !g_sessionOver; auto pl = PlayLayer::get(); float len = pl ? levelslice::displayLength(pl) : 0;
     s.level = len > 1 ? std::clamp(float(g_hudVerifiedX) / len, 0.f, 1.f) : 0; auto p = dpbridge::progress(); s.running = p.running; s.section = secsolve::inFlight();

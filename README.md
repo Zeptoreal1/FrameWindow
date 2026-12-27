@@ -33,6 +33,7 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
 - **Instant checks** (off by default): every press of the checkpoint button places a checkpoint, with no cooldown.
   The Macros page shows how long they take on your phone.
 - **Editor:** round button > Quick / Precise / Max / Set Goal. Playtest a run or load a macro first; Set Goal needs neither.
+- **Fix macro**: a macro that was made for slightly different physics and dies is re-timed until it gets through, and saved as a new one.
 - Import: `.gdr2`, `.gdr`, `.json`, `.cml` (not tried with a real file), `frame down p2` text, GD Solver solutions. Not `.slc`.
 
 ## What the numbers mean

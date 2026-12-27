@@ -6984,6 +6984,7 @@ class $modify(GJBaseGameLayer) {
         // whatever the freeze does, processCommands does not see it, no ticks
         // are spent on it, and the two-tick gap has another cause.
         ++g_tick;
+        hairline::ticked(this);   // Hairline: only reads, for the live view
         // cfg `robodbg=t0,t1`: one line per substep in a tick range, printed by
         // BOTH the plain replay and the section search because both come
         // through here. The robot's charge accumulator is the named suspect for

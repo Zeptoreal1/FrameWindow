@@ -5,6 +5,7 @@
 #include <Geode/ui/TextInput.hpp>
 #include <Geode/utils/async.hpp>
 #include "beat.hpp"
+#include "mender.hpp"
 using namespace geode::prelude;
 using ui::Id; using ui::Look; using ui::Page;
 
@@ -59,7 +60,7 @@ void Panel::update(float dt) {
     if (m_menu->m_eState == kCCMenuStateTrackingTouch) return; // never take a button away from under a finger
     auto& s = Session::get(); s.tick(); auto& deep = Deep::get(); float at = deep.running() && !Worker::get().busy() ? deep.progress() : s.result.progress; for (auto& [n, w] : m_bars) n->setScaleX(std::max(0.01f, at) * w);
     // presses only mark the page as changed; it is rebuilt here, never while one of its own buttons is still running
-    auto key = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); if (key != m_seen || m_changed) rebuild();
+    auto key = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : Mender::get().running() ? 1000 + int(Mender::get().progress() * 100) : -1); if (key != m_seen || m_changed) rebuild();
 }
 
 ui::Model Panel::model() {
@@ -75,6 +76,7 @@ ui::Model Panel::model() {
         if (hard >= 0) { auto& w = r->windows[hard]; auto v = layout::size(w, s.refined() ? layout::Style::Sub : st); m.facts.push_back({fmt::format("Hardest: #{}", hard + 1), fmt::format("{} frames", layout::num(v))}); m.facts.push_back({"That is", fmt::format("{:.2f} ms", layout::ms(v))}); double hz = Frames::get().hz(); auto at = layout::atRate(r->windows, hz); m.facts.push_back({fmt::format("Missable at {:.0f} FPS", hz), fmt::format("{} of {}", at.miss, at.count)}); }
         if (r->deathTick >= 0) m.warning = fmt::format("This run dies at {:.2f}s", (r->deathTick - r->checkpoints[0].tick) / 240.0); else if (s.result.noRoute) m.warning = "No route to the flag was found"; else if (dead) m.warning = bad ? fmt::format("{} impossible (x), {} differ from the game (?). Analyse with Real game settles them", dead, bad) : fmt::format("{} inputs are impossible now (x)", dead); else if (bad) m.warning = fmt::format("{} timings differ from the game (?). Analyse with Real game settles them", bad); else if (m.checked) m.warning = fmt::format("{} of {} inputs measured in the real game", m.checked, r->windows.size());
     }
+    if (Mender::get().running()) m.warning = fmt::format("Fixing the macro: {:.0f}%. Play on or leave, it is saved when it is done", Mender::get().progress() * 100);
     if (m.deep) m.warning = fmt::format("MAX is at work{}: {:.0f}%. Play on or leave, it will tell you when it is done", Deep::get().sameLevel(m_layer->m_level) ? "" : " on " + Deep::get().name(), Deep::get().progress() * 100);
     m_rowFiles.clear(); auto cut = [&](int n) { m.pages = std::max(1, (n + ui::kRows - 1) / ui::kRows); m_listPage = std::clamp(m_listPage, 0, m.pages - 1); m.pageNo = m_listPage; return std::pair{m_listPage * ui::kRows, std::min(n, (m_listPage + 1) * ui::kRows)}; };
     if (m_page == Page::Macros) {
@@ -96,7 +98,7 @@ ui::Model Panel::model() {
     return m;
 }
 void Panel::rebuild() {
-    auto& s = Session::get(); m_seen = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); m_changed = false; m_items = ui::build(model()); paint(m_items, m_body, m_front, m_menu, m_bars, this, menu_selector(Panel::onPress));
+    auto& s = Session::get(); m_seen = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : Mender::get().running() ? 1000 + int(Mender::get().progress() * 100) : -1); m_changed = false; m_items = ui::build(model()); paint(m_items, m_body, m_front, m_menu, m_bars, this, menu_selector(Panel::onPress));
 }
 void paint(std::vector<ui::Item> const& items, CCNode* body, CCNode* front, CCMenu* menu, std::vector<std::pair<CCNode*, float>>& bars, CCObject* target, SEL_MenuHandler press) {
     body->removeAllChildren(); front->removeAllChildren(); menu->removeAllChildren(); bars.clear();

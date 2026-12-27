@@ -145,6 +145,12 @@ inline std::vector<Item> beatPage(Beat const& b) { // kW x kH, like the panel
     m.text(b.round ? "Try " + std::to_string(b.round + 1) : "First try", 28, 69, 150, 0.3f, Align::Left, Look::Soft); m.text(beatClock(b.seconds), kW - 28, 69, 100, 0.3f, Align::Right, Look::Soft);
     m.btn(BeatHide, "Do something else", 150, 37, 270, 34, Look::Green, 0.55f); m.btn(BeatStop, "Stop", 350, 37, 108, 34, Look::Red, 0.55f); m.text("It goes on while you use the menus, and tells you when it is done", mid, 11, 396, 0.27f, Align::Centre, Look::Soft); return m.o;
 }
+inline constexpr float kWatchW = 420, kWatchH = 44;
+inline std::vector<Item> beatWatch(Beat const& b) { // under the live view of the last try
+    Maker m; bool busy = b.searching || b.section; m.box(kWatchW / 2, kWatchH / 2, kWatchW, kWatchH); m.text(beatPercent(b.done), 32, 27, 48, 0.55f, Align::Centre, Look::Gold); m.text("beaten", 32, 11, 48, 0.26f, Align::Centre, Look::Soft);
+    m.text(beatStep(b), 62, 32, 176, 0.32f, Align::Left); m.bar(150, 21, 176, 4, busy ? b.step : 1, true); m.text(b.round ? "Try " + std::to_string(b.round + 1) : "First try", 62, 10, 90, 0.27f, Align::Left, Look::Soft); m.text(beatClock(b.seconds), 238, 10, 70, 0.27f, Align::Right, Look::Soft);
+    m.btn(BeatHide, "Do something else", 303, 22, 116, 28, Look::Green, 0.4f); m.btn(BeatStop, "Stop", 390, 22, 50, 28, Look::Red, 0.4f); return m.o;
+}
 inline constexpr float kStripW = 250, kStripH = 28;
 inline std::vector<Item> beatStrip(Beat const&) { Maker m; m.box(kStripW / 2, kStripH / 2, kStripW, kStripH); m.text("Auto beat: the finished run", 10, 14, 160, 0.34f, Align::Left, Look::Gold); m.btn(BeatLeave, "Leave", 216, 14, 56, 20, Look::Grey, 0.36f); return m.o; } // while the run it found is played
 inline constexpr float kBeatW = 184, kBeatH = 54;

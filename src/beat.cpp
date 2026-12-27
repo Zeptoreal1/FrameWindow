@@ -2,12 +2,22 @@
 #include "deep.hpp"
 #include "library.hpp"
 #include "panel.hpp"
+#include <Geode/modify/MenuLayer.hpp>
 #include <Geode/ui/OverlayManager.hpp>
 using namespace geode::prelude;
 using Is = ui::Beat::Is;
 static constexpr char const* kSeparate = "gdsolver.solver"; // the mod of its own that this used to need
 static constexpr double kOffer = 20;                        // seconds the card stays when it is done
 static void note(std::string const& t, NotificationIcon i = NotificationIcon::Info) { Notification::create(t, i)->show(); }
+// The separate mod is not needed any more. Only ever removed when the player says so; its solutions stay on the phone.
+static bool offerRemoval(std::string const& more) {
+    auto mod = Loader::get()->getInstalledMod(kSeparate); if (!mod || !mod->shouldLoad()) return false;
+    createQuickPopup("Remove GD Solver?", "The separate <cy>GD Solver</c> mod is still installed. It is part of Hairline now." + more, "Not now", "Remove", 380.f, [mod](FLAlertLayer*, bool yes) {
+        if (!yes) return; if (auto r = mod->uninstall(); r.isErr()) return note("It could not be removed: " + r.unwrapErr(), NotificationIcon::Error);
+        createQuickPopup("GD Solver removed", "It is gone after a <cg>restart</c> of the game.", "Later", "Restart", [](FLAlertLayer*, bool now) { if (now) game::restart(true); });
+    });
+    return true;
+}
 static void say(char const* text) { FLAlertLayer::create(nullptr, "Auto beat", text, "OK", nullptr, 380.f)->show(); }
 
 AutoBeat& AutoBeat::get() {
@@ -46,7 +56,7 @@ std::string AutoBeat::toPlay(GJGameLevel* level) { if (m_play.empty() || !level 
 // ---- the button
 bool AutoBeat::ask(GJGameLevel* level) {
     int r = this->look(level); if (r == 1) { note("Auto beat run added", NotificationIcon::Success); return true; }
-    if (auto mod = Loader::get()->getInstalledMod(kSeparate); mod && mod->shouldLoad()) { say("<cg>GD Solver</c> is part of Hairline now, and the two would get in each other's way. Remove the separate <cy>GD Solver</c> mod in the Geode menu, restart the game, and press this again."); return false; }
+    if (offerRemoval(" Auto beat only works without it.")) return false;
     if (!solverhost::available()) { say("Auto beat needs the <cy>64-bit</c> version of the game. Everything else in Hairline works here."); return false; }
     auto f = solverhost::facts(level); if (!f.read) { say("The level's data could not be read."); return false; } if (f.platformer) { say("Platformer levels are not supported by Auto beat."); return false; }
     std::string t = r == 2 ? "This level has an auto beat run already, it is in the list. Look for <cy>another</c>?" : "Finds a run through this level by itself, on your phone. Easy levels take a minute, hard ones can take <cy>hours</c>, and some it cannot beat.";
@@ -64,22 +74,24 @@ void AutoBeat::begin(GJGameLevel* level, solverhost::Facts const& f, bool carryO
 }
 
 // ---- what is on screen
-void AutoBeat::remove() { if (m_root) m_root->removeFromParent(); m_root = nullptr; m_body = m_front = nullptr; m_menu = nullptr; m_bars.clear(); m_items.clear(); m_seen.clear(); m_shown = Shown::Nothing; }
+void AutoBeat::remove() { if (m_root) m_root->removeFromParent(); m_root = nullptr; m_body = m_front = nullptr; m_menu = nullptr; m_watch = nullptr; m_bars.clear(); m_items.clear(); m_seen.clear(); m_shown = Shown::Nothing; }
 void AutoBeat::place(Shown s, CCNode* parent) {
-    if (m_shown == s && m_root && m_root->getParent() == parent) return; this->remove(); auto win = CCDirector::get()->getWinSize(); m_shown = s; m_root = CCNode::create(); m_root->setID("auto-beat"_spr); CCSize size = s == Shown::Page ? CCSize{ui::kW, ui::kH} : s == Shown::Strip ? CCSize{ui::kStripW, ui::kStripH} : CCSize{ui::kBeatW, ui::kBeatH};
+    if (m_shown == s && m_root && m_root->getParent() == parent) return; this->remove(); auto win = CCDirector::get()->getWinSize(); m_shown = s; m_root = CCNode::create(); m_root->setID("auto-beat"_spr); CCSize size = s == Shown::Page ? CCSize{ui::kW, ui::kH} : s == Shown::Watch ? CCSize{ui::kWatchW, ui::kWatchH} : s == Shown::Strip ? CCSize{ui::kStripW, ui::kStripH} : CCSize{ui::kBeatW, ui::kBeatH};
     auto holder = CCNode::create(); holder->setContentSize(size); holder->setAnchorPoint({0, 0}); m_root->addChild(holder);
     if (s == Shown::Page) {
         if (auto sky = CCSprite::create("game_bg_01_001.png")) { sky->setAnchorPoint({0, 0}); auto c = sky->getContentSize(); sky->setScaleX(win.width / std::max(1.f, c.width)); sky->setScaleY(win.height / std::max(1.f, c.height)); sky->setColor({20, 70, 190}); m_root->addChild(sky, -1); }
         auto bg = NineSlice::create("GJ_square02.png"); bg->setContentSize(size); bg->setPosition(size / 2); holder->addChild(bg); auto title = CCLabelBMFont::create("Auto beat", "goldFont.fnt"); title->setScale(0.7f); title->setPosition({size.width / 2, size.height - 20}); holder->addChild(title);
         float k = std::min(1.f, (win.height - 8) / size.height); holder->setScale(k); holder->setPosition({(win.width - size.width * k) / 2, (win.height - size.height * k) / 2});
+    } else if (s == Shown::Watch) {
+        if ((m_watch = Watch::create())) m_root->addChild(m_watch, -1); float k = std::min(1.f, (win.width - 12) / size.width); holder->setScale(k); holder->setPosition({(win.width - size.width * k) / 2, 5});
     } else if (s == Shown::Strip) holder->setPosition({(win.width - size.width) / 2, 6});
     else { auto bg = NineSlice::create("square02b_001.png"); bg->setColor({22, 26, 58}); bg->setOpacity(240); bg->setScale(0.35f); bg->setContentSize(size / 0.35f); bg->setPosition(size / 2); holder->addChild(bg); holder->setPosition({4, win.height - 4 - size.height}); }
     m_body = CCNode::create(); holder->addChild(m_body, 1); m_menu = CCMenu::create(); m_menu->setPosition({0, 0}); holder->addChild(m_menu, 2); m_front = CCNode::create(); holder->addChild(m_front, 3); m_root->setZOrder(s == Shown::Card ? 100 : 90); parent->addChild(m_root); m_menu->setTouchPriority(s == Shown::Card ? -1000 : -130); // the page: just ahead of the level's own buttons
 }
 void AutoBeat::fill(ui::Beat const& b) {
     if (!m_root || (m_menu && m_menu->m_eState == kCCMenuStateTrackingTouch)) return; // never take a button away from under a finger
-    auto key = fmt::format("{} {} {} {} {} {} {} {}", int(b.is), int(b.done * 1000), m_shown == Shown::Page ? int(b.step * 100) : 0, m_shown == Shown::Page ? int(b.seconds) : 0, b.round, ui::beatStep(b), int(std::ceil(b.left)), int(m_shown)); if (key == m_seen) return; m_seen = key;
-    m_items = m_shown == Shown::Page ? ui::beatPage(b) : m_shown == Shown::Strip ? ui::beatStrip(b) : ui::beatCard(b); paint(m_items, m_body, m_front, m_menu, m_bars, this, menu_selector(AutoBeat::onPress));
+    auto key = fmt::format("{} {} {} {} {} {} {} {}", int(b.is), int(b.done * 1000), m_shown == Shown::Page || m_shown == Shown::Watch ? int(b.step * 100) : 0, m_shown == Shown::Page || m_shown == Shown::Watch ? int(b.seconds) : 0, b.round, ui::beatStep(b), int(std::ceil(b.left)), int(m_shown)); if (key == m_seen) return; m_seen = key;
+    m_items = m_shown == Shown::Page ? ui::beatPage(b) : m_shown == Shown::Watch ? ui::beatWatch(b) : m_shown == Shown::Strip ? ui::beatStrip(b) : ui::beatCard(b); paint(m_items, m_body, m_front, m_menu, m_bars, this, menu_selector(AutoBeat::onPress));
     if (m_shown == Shown::Card) m_menu->setTouchPriority(-1000);
 }
 void AutoBeat::update(float) {
@@ -87,7 +99,7 @@ void AutoBeat::update(float) {
     if (st.solving && b.is == Is::Working) { b.done = std::max(st.level, 0.f); b.step = st.search; b.round = st.round; b.seconds = st.seconds; b.searching = st.running; b.section = st.section; b.phase = st.phase; }
     if (st.alive && !solverhost::hidden()) { // it has the screen
         auto scene = pl ? pl->getParent() : nullptr; if (!scene) return this->remove(); bool stuck = b.is == Is::Stuck && !st.solving && !st.showing;
-        if (st.solving || stuck) this->place(Shown::Page, scene); else if (st.showing) this->place(Shown::Strip, scene); else return this->remove(); return this->fill(b);
+        auto seen = st.solving ? solverhost::lastTry() : nullptr; if (st.solving && seen) { this->place(Shown::Watch, scene); if (m_watch) m_watch->run(pl, dt, seen); } else if (st.solving || stuck) this->place(Shown::Page, scene); else if (st.showing) this->place(Shown::Strip, scene); else return this->remove(); return this->fill(b);
     }
     bool offer = b.is != Is::Working && m_left > 0; if (!solverhost::hidden() && !offer) return this->remove();
     if (offer && pl && !pl->m_isPaused) { if (m_shown == Shown::Card) m_root->setVisible(false); return; } // nobody can answer in the middle of an attempt: the clock waits
@@ -114,3 +126,10 @@ void AutoBeat::play() { // opens the level and plays the run it found
     if (!m_level || m_file.empty() || !free()) return; m_play = m_file; m_left = 0; this->remove(); FMODAudioEngine::sharedEngine()->playEffect("playSound_01.ogg"); CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, PlayLayer::scene(m_level, false)));
 }
 void AutoBeat::again() { if (!m_level || !free()) return; auto f = solverhost::facts(m_level); auto l = m_level; if (f.read) this->begin(l, f, true); }
+class $modify(NPMenuLayer, MenuLayer) {
+    bool init() { // once per start of the game, when the menu is up
+        if (!MenuLayer::init()) return false; static bool asked = false; if (asked) return true; asked = true;
+        this->runAction(CCSequence::create(CCDelayTime::create(1), CCCallFunc::create(this, callfunc_selector(NPMenuLayer::npAsk)), nullptr)); return true;
+    }
+    void npAsk() { offerRemoval(""); }
+};

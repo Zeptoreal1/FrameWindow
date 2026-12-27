@@ -4,6 +4,7 @@
 #include "overlay.hpp"
 #include "panel.hpp"
 #include "beat.hpp"
+#include "mender.hpp"
 #include "real.hpp"
 #include "recorder.hpp"
 #include <Geode/modify/GJGameLevel.hpp>
@@ -46,7 +47,7 @@ class $modify(NPPlayLayer, PlayLayer) {
         if (p.feed) { p.events = m ? m->events : s.events; if (Mod::get()->getSettingValue<bool>("drift-fix")) p.fixes = m ? m->fixes : s.fixes; p.picks = m ? m->picks : s.picks; }
         if (d == Doing::Section) { p.from = from; p.to = to; }
         if (d == Doing::Measure) p.length = 0;
-        if (p.trace) s.snapshot(this); // objects are at their starting places right after a reset
+        if (p.trace || (d == Doing::Play && m && m->fixes.empty())) s.snapshot(this); // objects are at their starting places right after a reset
         s_tainted = p.feed; if (p.feed) m_isTestMode = true; // a run a macro has played in must never count as progress or a completion
         Recorder::get().begin(this, std::move(p)); if (d == Doing::Analyse && !Real::get().on()) setSpeed(float(Mod::get()->getSettingValue<double>("replay-speed")));
     }
@@ -92,8 +93,9 @@ class $modify(NPPlayLayer, PlayLayer) {
             else if (!analyse) note(died ? fmt::format("The macro died at {:.2f}%", this->getCurrentPercent()) : "Macro finished", died ? NotificationIcon::Warning : NotificationIcon::Success);
             if (drift.lost()) this->npTell(drift);
         }
-        this->npHandOver(); if (checking) { this->stopActionByTag(16); return; } // on to the measuring, see Real::turn
+        auto played = f->source; float percent = this->getCurrentPercent(); this->npHandOver(); if (checking) { this->stopActionByTag(16); return; } // on to the measuring, see Real::turn
         if (!m_isPaused) this->pauseGame(false); if (analyse || d == Doing::Section) this->npPanel();
+        if (died && d != Doing::Section && !drift.lost()) Mender::get().offer(this, played, percent);
     }
     void npPanel() { if (s_bot) return note("The panel is back when you open the level yourself"); if (CCScene::get()->getChildByType<Panel>(0)) return; if (auto p = Panel::create(this, this->npHost())) p->show(); }
     Host npHost() {
