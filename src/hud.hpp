@@ -9,6 +9,6 @@ public:
 private:
     void build(layout::Style s); void say(std::vector<layout::Line> const& l);
     struct Row { cocos2d::CCLabelBMFont* count; cocos2d::ccColor3B c; float pulse = 0; int n = -1; };
-    std::vector<Row> m_rows; cocos2d::CCNode *m_left = nullptr, *m_right = nullptr; cocos2d::CCLabelBMFont *m_share = nullptr, *m_l = nullptr, *m_pct = nullptr, *m_ms = nullptr, *m_hz = nullptr, *m_status = nullptr;
+    std::vector<Row> m_rows; cocos2d::CCNode *m_left = nullptr, *m_right = nullptr; cocos2d::CCLabelBMFont *m_share = nullptr, *m_l = nullptr, *m_pct = nullptr, *m_ms = nullptr, *m_hz = nullptr, *m_swift = nullptr, *m_name = nullptr, *m_status = nullptr;
     int m_style = -1, m_version = -1; size_t m_done = size_t(-1), m_seen = 0; float m_say = 0, m_flash = 0; size_t m_heard = size_t(-1); void hear(int tick); std::string m_statusText;
 };

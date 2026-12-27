@@ -5,7 +5,7 @@
   },
   "id": "local.nan-precision",
   "name": "Hairline",
-  "version": "v0.9.0-beta.1",
+  "version": "v0.10.0-beta.1",
   "developer": "Local build",
   "description": "Frame windows, trajectories, NaNDL precision and a macro recorder, in the editor and in levels.",
   "dependencies": {
@@ -73,8 +73,8 @@
     "screen-hz": {
       "type": "int",
       "name": "Simulate FPS",
-      "description": "Shows how many windows are <cp>shorter than one frame</c> at this frame rate, for a game or screen that takes inputs once per frame. 0 = Auto, your phone's own rate. Windows and precision stay the same.",
-      "default": 0,
+      "description": "The counter, the numbers on the markers and swift clicks count in <cg>frames of this rate</c>, 90 unless you change it. <cy>240</c> or 0 is one physics step, what NaNDL and most lists count in. Precision always uses that.",
+      "default": 90,
       "min": 0,
       "max": 1000
     },

@@ -1,3 +1,18 @@
+# v0.10.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only, not in the real game.
+
+## Added
+- **Swift clicks.** The counter and the Macros page count them: a press let go again within one frame of the chosen rate.
+- **The counter runs in 90 FPS frames** (setting *Simulate FPS*; 240 brings back physics steps). Rows, numbers on the markers and swift clicks
+  follow it. The NaNDL precision itself is still worked out in steps of 1/240 s, as the formula asks.
+- **Rows of a tenth of a frame** (0-0.1 up to 0.4-0.5, then 0.5+), chosen by themselves for levels where nothing is wider than one frame.
+- Two demo levels where every timed click is under one frame at 90 FPS: a buffed Parallax Outline and *Same Room*, a new memory level.
+
+## Fixed
+- The last inputs before the end of a level were sometimes measured far too narrow, because of objects standing behind the finish line.
+- Letting go any time before the next press of the same button is no longer counted as a timed input: nothing in the level asks for it.
+
 # v0.9.0-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only, not in the real game.

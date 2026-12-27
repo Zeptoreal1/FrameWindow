@@ -209,6 +209,7 @@ Window Analyzer::window(Report const& r, int i) {
         if (s.dead()) { bool next = false; for (size_t q = size_t(i) + 1; q < r.events.size() && r.events[q].tick < s.tick; q++) next |= r.events[q].tick > e.tick; if (next) cap = std::max(e.tick + 1, s.tick - 1); else if (went) unsteady = true, cap = std::max(e.tick + 1, s.tick - 1); else w.ended = trace && !alone && trace->back().dead(); }
         if (trace && !alone && trace->back().dead() && lastSeen > e.tick) { bool next = false; for (size_t q = size_t(i) + 1; q < r.events.size() && r.events[q].tick <= lastSeen; q++) next |= r.events[q].tick > e.tick; if (next) cap = std::min(cap, lastSeen); else w.ended = true; }
     }
+    if (lv->finish > e.tick) cap = std::min(cap, lv->finish), w.ended = false;
     w.from = e.tick + lo - 1; w.to = e.tick;
     // whole ticks first; with sub-tick input also the space between, but only where the answer could change
     struct Try { double off; Verdict v; uint32_t kill; int doubt = 0; };
@@ -255,6 +256,8 @@ Window Analyzer::window(Report const& r, int i) {
         if (T[a].off <= 0 && T[b].off >= 0) {
             w.main = int(w.parts.size()); for (size_t q = a ? a - 1 : a; q < n && q <= b + 1; q++) if (T[q].doubt && !w.parted) w.parted = T[q].doubt; // one of the timings this rests on
             w.capLo = a == 0; w.capHi = b == n - 1;
+            // Letting go any time up to the next press of the same button: that press is what ends it, nothing in the level does.
+            if (!e.down && !w.capHi) for (size_t j = size_t(i) + 1; j < r.events.size(); j++) if (sameKey(r.events[j], e, lv->twoPlayer)) { double gap = r.events[j].tick + r.events[j].frac - e.tick - e.frac; if (in.rhi >= gap - 1 - 1e-6 && in.rhi <= gap + P.adjust + 1) w.capHi = true; break; }
             if (a > 0) w.killLo = T[a - 1].kill;
             if (b + 1 < n) w.killHi = T[b + 1].kill;
         }

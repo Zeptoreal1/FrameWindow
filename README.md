@@ -40,7 +40,10 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
 Pink = under one frame, such as `0.25`. `-` behind the number = release, no sign = click. Grey `x` = no tested timing survives. `+` reached the search limit. `~` has other, separate
 windows. `^` budget ran out, so this is a lower bound. `?` the simulation did not match the game here: do not trust it. `?` alone: there is no usable number.
 
-**Frame style.** One frame is 1/240 s. *Whole frames* counts 1, 2, 3, 4, 5-6... as the unmodified game does. *Sub-frame (CBF)* measures
+**Frames.** The counter counts in frames of the rate set as *Simulate FPS*, 90 unless you change it: one of them is 2.67 physics steps. Set it to 240 for
+physics steps. The precision figure always uses 1/240 s. **Swift** counts clicks let go within one such frame.
+
+**Frame style.** With *Simulate FPS* at 240, one frame is 1/240 s. *Whole frames* counts 1, 2, 3, 4, 5-6... as the unmodified game does. *Sub-frame (CBF)* measures
 continuous time (0-1, 1-2...) for Click Between Frames. On *Auto*, a level whose timings are all under two frames gets half-frame rows
 (0-0.5, 0.5-1, 1-1.5, 1.5-2), and one with nothing under nine frames gets rows from 9+ to 50+, each counting up to the next. *Simulate FPS* on the Options page counts how many inputs a frame rate can miss. Screen Hz does not change a window, only how likely a touch is to land in it.
 

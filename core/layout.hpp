@@ -12,28 +12,36 @@ inline constexpr Rgb kGrey{150, 150, 150}, kPink{255, 0, 145}, kWhite{255, 255, 
 // Tight: chosen by itself for levels where nothing is wider than two frames; half-frame rows.
 // Wide: chosen by itself for levels where nothing is under nine frames; each row counts from its number up to the next.
 // Fine: Sub with the first row in two, chosen by itself once a level has a window of half a frame or less.
-enum class Style { Whole, Sub, Tight, Wide, Fine };
-inline bool sub(Style s) { return s == Style::Sub || s == Style::Tight || s == Style::Fine; }
+// Tiny: chosen by itself for levels where nothing is wider than half a frame; tenths of a frame.
+enum class Style { Whole, Sub, Tight, Wide, Fine, Tiny };
+// Sizes are given in frames of this many a second. 240 is one step of the physics and what NaNDL counts in; the formula always does.
+inline double& rate() { static double r = sim::kTps; return r; }
+inline bool rated() { return std::abs(rate() - sim::kTps) > 1e-6; }
+inline double frames(double ticks) { return ticks * rate() / sim::kTps; }
+inline bool sub(Style s) { return s == Style::Sub || s == Style::Tight || s == Style::Fine || s == Style::Tiny; }
 struct Row { char const* name; double max; Rgb c; }; // max is inclusive
 inline constexpr Row kWhole[] = {{"1:", 1, {255, 97, 80}}, {"2:", 2, {255, 180, 75}}, {"3:", 3, {255, 247, 115}}, {"4:", 4, {255, 255, 255}}, {"5-6:", 6, {134, 236, 138}}, {"7-8:", 8, {115, 190, 255}}, {"9-12:", 12, {118, 126, 255}}};
 inline constexpr Row kSub[] = {{"0-1:", 1, {255, 98, 140}}, {"1-2:", 2, {255, 97, 80}}, {"2-3:", 3, {255, 180, 75}}, {"3-4:", 4, {255, 247, 135}}, {"4-5:", 5, {134, 236, 136}}, {"5-6:", 6, {128, 242, 255}}, {"6-8:", 8, {115, 188, 255}}, {"8-10:", 10, {116, 126, 255}}, {"10-12:", 12, {182, 133, 255}}};
 inline constexpr Row kFine[] = {{"0-0.5:", 0.5, {255, 0, 145}}, {"0.5-1:", 1, {255, 60, 170}}, kSub[1], kSub[2], kSub[3], kSub[4], kSub[5], kSub[6], kSub[7], kSub[8]};
 inline constexpr Row kTight[] = {{"0-0.5:", 0.5, {255, 0, 145}}, {"0.5-1:", 1, {255, 97, 80}}, {"1-1.5:", 1.5, {255, 180, 75}}, {"1.5-2:", 2, {255, 247, 115}}};
+inline constexpr Row kTiny[] = {{"0-0.1:", 0.1, {255, 0, 145}}, {"0.1-0.2:", 0.2, {255, 97, 80}}, {"0.2-0.3:", 0.3, {255, 180, 75}}, {"0.3-0.4:", 0.4, {255, 247, 115}}, {"0.4-0.5:", 0.5, {134, 236, 138}}};
 inline constexpr Row kEasy[] = {{"9+:", 10, {30, 150, 255}}, {"11+:", 12, {60, 110, 240}}, {"13+:", 14, {100, 82, 235}}, {"15+:", 16, {132, 80, 205}}, {"17+:", 20, {190, 50, 220}}, {"21+:", 29, {220, 122, 190}}, {"30+:", 39, {220, 152, 152}}, {"40+:", 49, {220, 184, 148}}, {"50+:", 1e9, {234, 234, 162}}};
 inline constexpr int kEasyReach = 60; // ticks each way, so that the last rows can be told apart
 inline constexpr Rgb kWide{168, 92, 246}; // more than 12
-inline int rows(Style s) { return s == Style::Whole ? 7 : s == Style::Tight ? 4 : s == Style::Fine ? 10 : 9; }
+inline int rows(Style s) { return s == Style::Whole ? 7 : s == Style::Tight ? 4 : s == Style::Tiny ? 5 : s == Style::Fine ? 10 : 9; }
 inline int listed(Style s) { return rows(s) + (s != Style::Wide); } // with a last row for everything wider
-inline char const* wider(Style s) { return s == Style::Tight ? "2+:" : "13+:"; }
-inline Row const& row(Style s, int i) { return s == Style::Whole ? kWhole[i] : s == Style::Sub ? kSub[i] : s == Style::Tight ? kTight[i] : s == Style::Fine ? kFine[i] : kEasy[i]; }
-inline double size(analysis::Window const& w, Style s) { return sub(s) ? w.width() : w.ticks(); }
+inline char const* wider(Style s) { return s == Style::Tight ? "2+:" : s == Style::Tiny ? "0.5+:" : "13+:"; }
+inline Row const& row(Style s, int i) { return s == Style::Whole ? kWhole[i] : s == Style::Sub ? kSub[i] : s == Style::Tight ? kTight[i] : s == Style::Tiny ? kTiny[i] : s == Style::Fine ? kFine[i] : kEasy[i]; }
+inline double size(analysis::Window const& w, Style s) { return sub(s) || rated() ? frames(w.width()) : w.ticks(); }
 // Every input that counts is a 0 or 1 frame timing (under two frames wide), and there are enough of them to say so.
 inline bool tight(std::vector<analysis::Window> const& all) {
-    int n = 0; for (auto& w : all) { if (!w.analysed || w.main < 0 || w.open()) continue; if (w.capLo || w.capHi || w.ticks() > 2 || w.width() > 2) return false; n++; } return n >= 3;
+    int n = 0; for (auto& w : all) { if (!w.analysed || w.main < 0 || w.open()) continue; if (w.capLo || w.capHi || (rated() ? frames(w.width()) > 2 : w.ticks() > 2 || w.width() > 2)) return false; n++; } return n >= 3;
 }
-inline bool halves(std::vector<analysis::Window> const& all) { for (auto& w : all) if (w.analysed && w.main >= 0 && !w.open() && w.width() <= 0.5) return true; return false; }
+inline bool halves(std::vector<analysis::Window> const& all) { for (auto& w : all) if (w.analysed && w.main >= 0 && !w.open() && frames(w.width()) <= 0.5) return true; return false; }
+// Every input that counts is half a frame or less.
+inline bool tiny(std::vector<analysis::Window> const& all) { int n = 0, small = 0; for (auto& w : all) { if (!w.analysed || w.main < 0 || w.open()) continue; double d = frames(w.width()); if (d > 1) return false; n++; small += d <= 0.5; } return n >= 3 && small * 10 >= n * 9; } // nothing over a frame, and nearly everything under half of one
 // Nothing that counts is under nine frames.
-inline bool easy(std::vector<analysis::Window> const& all) { int n = 0; for (auto& w : all) { if (!w.analysed || w.main < 0) continue; if (w.ticks() < 9 && !w.open()) return false; n++; } return n >= 3; } // those open at both ends may only look free until they are followed further
+inline bool easy(std::vector<analysis::Window> const& all) { int n = 0; for (auto& w : all) { if (!w.analysed || w.main < 0) continue; if ((rated() ? frames(w.width()) : w.ticks()) < 9 && !w.open()) return false; n++; } return n >= 3; } // those open at both ends may only look free until they are followed further
 // index of the counter row, or rows(s) for anything wider than 12
 inline int rowOf(analysis::Window const& w, Style s) { double v = size(w, s); int i = 0; while (i < rows(s) && v > row(s, i).max + 1e-9) i++; return i; }
 // No timing works, not even the recorded one. If the game itself got through (`suspect`), the simulation is what is wrong,
@@ -42,7 +50,7 @@ inline bool impossible(analysis::Window const& w) { return w.analysed && w.main 
 inline bool unknown(analysis::Window const& w) { return w.analysed && w.main < 0 && w.suspect; }
 inline Rgb colour(analysis::Window const& w, Style s, bool refined) {
     if (!w.analysed || w.main < 0) return kGrey;
-    if (s != Style::Tight && s != Style::Fine && (s == Style::Sub || refined) && w.width() < 1) return kPink;
+    if (s != Style::Tight && s != Style::Fine && s != Style::Tiny && (s == Style::Sub || refined) && frames(w.width()) < 1) return kPink;
     int i = rowOf(w, s); return i < rows(s) ? row(s, i).c : kWide;
 }
 // "1432" -> "1,432"
@@ -56,7 +64,7 @@ inline std::string text(analysis::Window const& w, Style st, bool refined, bool 
     if (!w.analysed) return "";
     if (w.ended) return ""; // the run stopped here, before its next input: there is nothing to measure against
     if (unknown(w)) return release ? "?-" : "?";
-    std::string s = w.main < 0 ? "x" : sub(st) || refined ? num(w.width()) : std::to_string(w.ticks());
+    std::string s = w.main < 0 ? "x" : sub(st) || refined || rated() ? num(frames(w.width())) : std::to_string(w.ticks());
     if (release) s += "-";
     if (w.main >= 0 && (w.capLo || w.capHi)) s += "+";
     if (w.main >= 0 && w.parts.size() > 1) s += "~";
@@ -72,13 +80,13 @@ inline constexpr Rgb kSay{205, 205, 205};
 // What moving the input before does to this window: "Ranges (2.3) to (1.9) across (10.8)", with the earlier input's window last.
 inline std::vector<Line> relation(analysis::Vary const& v, Style st, bool refined) {
     if (v.at.size() < 3) return {}; auto paint = [&](double x) { analysis::Window w; w.analysed = true; w.main = 0; w.parts = {{0, std::max(0, int(x) - 1), 0, x, true}}; return colour(w, st, refined); };
-    auto val = [&](double x, bool about = false) { return Piece{std::string("(") + (about ? "~" : "") + num(x) + ")", paint(x)}; };
+    auto val = [&](double x, bool about = false) { return Piece{std::string("(") + (about ? "~" : "") + num(frames(x)) + ")", paint(x)}; };
     float a = v.at.front()[1], b = v.at.back()[1], hi = a, lo = a, drop = 0, need = 0; size_t top = 0, cut = 0; int up = 0, down = 0;
     for (size_t i = 0; i < v.at.size(); i++) { float y = v.at[i][1]; if (y > hi) hi = y, top = i; lo = std::min(lo, y); if (i) { float d = y - v.at[i - 1][1]; if (std::abs(d) > .06f * std::max(1.f, hi)) (d > 0 ? up : down)++; if (std::abs(d) > std::abs(drop)) drop = d, cut = i; } }
     need = std::max(.15f, .12f * hi); if (hi - lo < need) return {}; // the same wherever the other one is
-    Piece across{std::string("(") + (v.more ? ">" : "") + num(v.across) + (v.split ? "~)" : ")"), kSay}; auto w = [](char const* t) { return Piece{t, kSay}; };
+    Piece across{std::string("(") + (v.more ? ">" : "") + num(frames(v.across)) + (v.split ? "~)" : ")"), kSay}; auto w = [](char const* t) { return Piece{t, kSay}; };
     if (std::abs(drop) > .55f * hi && v.at.size() > 3) { // one step makes most of the difference
-        float x = (v.at[cut - 1][0] + v.at[cut][0]) / 2; return drop < 0 ? std::vector<Line>{{w("Falls sharply to "), val(v.at[cut][1]), w(" @ "), {"(" + num(x) + ")", kSay}}} : std::vector<Line>{{w("Jumps to "), val(v.at[cut][1]), w(" @ "), {"(" + num(x) + ")", kSay}}};
+        float x = (v.at[cut - 1][0] + v.at[cut][0]) / 2; return drop < 0 ? std::vector<Line>{{w("Falls sharply to "), val(v.at[cut][1]), w(" @ "), {"(" + num(frames(x)) + ")", kSay}}} : std::vector<Line>{{w("Jumps to "), val(v.at[cut][1]), w(" @ "), {"(" + num(frames(x)) + ")", kSay}}};
     }
     if (hi - std::max(a, b) >= need) return {{w("Maximum around "), val(v.at[top][1])}};
     if (std::min(a, b) - lo >= need) return {{w("Minimum "), val(lo)}, {w("up to "), val(hi)}};
@@ -93,18 +101,18 @@ inline std::vector<Line> comment(analysis::Window const& w, Style st, bool refin
         if (w.incomplete) return {{{"Too complex to be sure", kSay}}};
         if (w.parts.empty()) return {{{"This input", kSay}}, {{"is ", kSay}, {"IMPOSSIBLE", kGrey}}, {{f("(%d frames each way tested)", maxShift), kGrey}}};
         auto& p = w.parts[0]; double at = std::abs(p.rlo) < std::abs(p.rhi) ? p.rlo : p.rhi;
-        return {{{"This timing is ", kSay}, {"IMPOSSIBLE", kGrey}}, {{"Works ", kSay}, {num(std::abs(at)), kPink}, {at < 0 ? " frames earlier" : " frames later", kSay}}};
+        return {{{"This timing is ", kSay}, {"IMPOSSIBLE", kGrey}}, {{"Works ", kSay}, {num(frames(std::abs(at))), kPink}, {at < 0 ? " frames earlier" : " frames later", kSay}}};
     }
     double apart = 1e9; for (int i = 0; i < int(w.parts.size()); i++) if (i != w.main) apart = std::min(apart, i < w.main ? w.parts[w.main].rlo - w.parts[i].rhi : w.parts[i].rlo - w.parts[w.main].rhi);
     if (apart <= 8) { // the main one and the nearest other, measured from the start of the earlier of the two
         int o = -1; double d = 1e9; auto& m = w.parts[w.main];
         for (int i = 0; i < int(w.parts.size()); i++) if (i != w.main) { auto& q = w.parts[i]; double g = i < w.main ? m.rlo - q.rhi : q.rlo - m.rhi; if (g < d) { d = g; o = i; } }
         auto &x = w.parts[std::min(o, w.main)], &y = w.parts[std::max(o, w.main)]; double z = x.rlo; auto k = colour(w, st, refined);
-        out.push_back({{"Has a disconnected ", kSay}, {f("(%.2f)", w.parts[o].width()), k}});
-        out.push_back({{f("(%.2f, %.2f)", 0.0, x.rhi - z), k}, {" U ", kSay}, {f("(%.2f, %.2f)", y.rlo - z, y.rhi - z), k}});
+        out.push_back({{"Has a disconnected ", kSay}, {f("(%.2f)", frames(w.parts[o].width())), k}});
+        out.push_back({{f("(%.2f, %.2f)", 0.0, frames(x.rhi - z)), k}, {" U ", kSay}, {f("(%.2f, %.2f)", frames(y.rlo - z), frames(y.rhi - z)), k}});
         if (v) for (auto& l : relation(*v, st, refined)) out.push_back(l); return out;
     }
-    if ((sub(st) || refined) && w.width() < 1) out = {{{num(w.width()), kPink}, {" frame window", kSay}}, {{f("%.2fms", ms(w.width())), kPink}, {f(" (%.0fHz)", 1000 / std::max(1e-3, ms(w.width()))), kSay}}};
+    if ((sub(st) || refined) && frames(w.width()) < 1) out = {{{num(frames(w.width())), kPink}, {" frame window", kSay}}, {{f("%.2fms", ms(w.width())), kPink}, {f(" (%.0fHz)", 1000 / std::max(1e-3, ms(w.width()))), kSay}}};
     if (v) for (auto& l : relation(*v, st, refined)) out.push_back(l);
     return out;
 }
@@ -131,7 +139,11 @@ struct AtRate { int count = 0, miss = 0; double worst = 1e9, all = 1; };
 inline AtRate atRate(std::vector<analysis::Window> const& all, double hz) {
     AtRate r; for (auto& w : all) { if (!w.analysed || w.main < 0 || w.open()) continue; auto o = onScreen(w.width(), hz); r.count++; r.miss += o.frames < 1 - 1e-9; r.worst = std::min(r.worst, o.frames); r.all *= o.hitChance; } return r;
 }
-inline constexpr int kRates[] = {0, 30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 1000}; // 0: this screen
+// A swift click: pressed and let go within one frame, so that both land in the same one. Counted for the first `n` inputs.
+inline int swifts(std::vector<sim::Event> const& ev, size_t n = size_t(-1)) {
+    int c = 0; n = std::min(n, ev.size()); for (size_t i = 1; i < n; i++) if (!ev[i].down) for (size_t k = i; k--;) if (ev[k].button == ev[i].button && ev[k].p2 == ev[i].p2) { c += ev[k].down && frames(ev[i].tick + ev[i].frac - ev[k].tick - ev[k].frac) < 1 - 1e-9; break; } return c;
+}
+inline constexpr int kRates[] = {30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 1000};
 inline int nextRate(int now, int way) { // from any number to the next listed one
     int n = int(std::size(kRates)); if (way > 0) { for (int r : kRates) if (r > now) return r; return kRates[0]; } for (int i = n; i--;) if (kRates[i] < now) return kRates[i]; return kRates[n - 1];
 }

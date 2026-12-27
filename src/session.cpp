@@ -289,10 +289,10 @@ void Session::analyse(int delayMs, int advise, bool fresh) {
     if (base.world.objs.empty() && !trace && !goalOn) return; // results brought over by MAX: the level itself has not been read yet
     auto m = Mod::get(); auto i = [&](char const* k) { return int(m->getSettingValue<int64_t>(k)); };
     Job j; auto lv = std::make_shared<Level>(base); lv->world.tracks = tracks; if (!trackOf.empty()) for (auto& o : lv->world.objs) if (auto t = trackOf.find(o.id); t != trackOf.end()) o.track = t->second;
-    if (trace && !trace->empty()) { lv->start = trace->front(); lv->endTick = traceEnd; }
+    if (trace && !trace->empty()) { lv->start = trace->front(); lv->endTick = traceEnd; if (complete && !goalOn && !trace->back().dead()) lv->finish = trace->back().tick; }
     j.level = lv; j.events = goalOn && result.report ? result.report->events : events; if (!goalOn) j.trace = trace;
     // results stay reusable only while they come from the same inputs and settings
-    if (result.report && result.level && result.report->events == j.events) { j.prev = result.report; j.prevLevel = result.level; }
+    if (result.report && result.level && result.report->events == j.events && result.level->finish == lv->finish) { j.prev = result.report; j.prevLevel = result.level; }
     j.quick = Params::quick(); j.precise = Params::precise(); j.quick.maxShift = j.precise.maxShift = i("max-shift");
     j.precise.lookahead = std::max(2, i("lookahead")); j.precise.adjust = i("adjust"); j.precise.refine = i("refine"); j.precise.budget = i("budget");
     bool sub = fine(); j.quick.reach = j.precise.reach = easy ? std::max(layout::kEasyReach, i("max-shift")) : 0; j.quick.fine = sub ? 4 : 0; j.precise.fine = sub ? 8 : 0; if (sub != lastFine) { j.prev.reset(); j.prevLevel.reset(); } lastFine = sub;
@@ -325,18 +325,21 @@ void Session::keep(std::vector<Window> const& w) {
     if (file::writeBinary(measuredFile(measuredKey), measure::save(measuredKey, all)).isErr()) log::warn("the measured windows could not be saved"); measured = std::make_shared<std::vector<Window> const>(std::move(all));
 }
 void Session::setFrac() { hasFrac = std::any_of(events.begin(), events.end(), [](auto& e) { return e.frac > 0; }); }
+// Windows are shown in frames of the rate set under Simulate FPS, or of the physics (240) with 0. The formula always uses 240.
+void Session::units() { auto s = Mod::get()->getSettingValue<int64_t>("screen-hz"); double r = s > 0 ? double(s) : double(sim::kTps); if (r == layout::rate()) return; layout::rate() = r; auto& me = get(); me.small = me.result.report && Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::tight(me.result.report->windows); me.easy = false; me.judge(); me.version++; }
+void Session::judge() { half = result.report && layout::halves(result.report->windows); least = result.report && layout::tiny(result.report->windows); }
 void Session::take(Outcome r) {
     if (r.trace && trace) trace = r.trace; // already cut back to where this version of the level still matches the recording
     result = std::move(r); stale = !result.final && !result.report; version++;
     // A level of nothing but 0 and 1 frame timings gets half-frame rows, and so needs sub-frame windows.
     if (result.final && result.report && wanted() != layout::Style::Tight) { bool t = Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::tight(result.report->windows); if (t != small) { small = t; if (t && !lastFine && !base.world.objs.empty()) analyse(0, 0, true); } }
-    half = result.report && layout::halves(result.report->windows);
+    judge();
     // One where nothing is under nine frames gets the 9+ to 50+ rows, which need windows measured further out.
     if (result.final && result.report && !goalOn) if (bool z = !small && Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::easy(result.report->windows); z != easy) { easy = z; if (z && !base.world.objs.empty()) analyse(); }
 }
 void Session::use(macro::Macro const& m, std::string const& file) {
     Worker::get().cancel(); events = m.events; fixes = m.fixes; picks = m.picks; seed = m.seed; length = m.length; complete = m.complete; notes = m.notes; macroName = m.name; macroFile = file; setFrac();
-    trace.reset(); tracks.clear(); trackOf.clear(); traceEnd = 0; result = {}; goalOn = stale = small = easy = half = false; base.world.exits.clear(); base.world.timed.clear(); version++;
+    trace.reset(); tracks.clear(); trackOf.clear(); traceEnd = 0; result = {}; goalOn = stale = small = easy = half = least = false; base.world.exits.clear(); base.world.timed.clear(); version++;
 }
 std::string Session::checkNotes() const {
     auto& c = result.check; if (!c || !result.level) return "";
@@ -344,11 +347,12 @@ std::string Session::checkNotes() const {
     return formats::checkJson(*c, result.level->world, trace.get(), run, [this](uint32_t id) { auto i = index.find(int(id)); return i != index.end() && i->second < source.size() && source[i->second] ? source[i->second]->m_objectID : 0; });
 }
 void Session::removeGoal() { goalOn = stale = false; Worker::get().cancel(); result = {}; version++; }
-layout::Style Session::style() const { if (half && !small && !easy && wanted() == layout::Style::Sub) return layout::Style::Fine; if (small || easy) if (Mod::get()->getSettingValue<std::string>("frame-style") == "Auto") return small ? layout::Style::Tight : layout::Style::Wide; return wanted(); }
+layout::Style Session::style() const { units(); if (least && Mod::get()->getSettingValue<std::string>("frame-style") == "Auto" && layout::sub(wanted())) return layout::Style::Tiny; if (half && !small && !easy && wanted() == layout::Style::Sub) return layout::Style::Fine; if (small || easy) if (Mod::get()->getSettingValue<std::string>("frame-style") == "Auto") return small ? layout::Style::Tight : layout::Style::Wide; return wanted(); }
 bool Session::fine() const { return layout::sub(wanted()) || style() == layout::Style::Tight; }
 layout::Style Session::wanted() const {
+    units();
     auto s = Mod::get()->getSettingValue<std::string>("frame-style"); if (s != "Auto") return s == "Whole frames" ? layout::Style::Whole : layout::Style::Sub;
-    static bool cbf = Loader::get()->isModLoaded("syzzi.click_between_frames"); return cbf || hasFrac ? layout::Style::Sub : layout::Style::Whole;
+    static bool cbf = Loader::get()->isModLoaded("syzzi.click_between_frames"); return cbf || hasFrac || layout::rated() ? layout::Style::Sub : layout::Style::Whole;
 }
 bool Session::refined() const { return fine() || Mod::get()->getSettingValue<bool>("refined"); }
 

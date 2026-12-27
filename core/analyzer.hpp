@@ -49,7 +49,7 @@ struct Window {
 // One tick in which the game did something else than the simulation, starting from the very same state.
 struct Slip { int tick = 0; float dx[2] = {}, dy[2] = {}; double dvy[2] = {}; bool real = false, input = false, ghost = false; uint32_t by = 0; uint16_t was[2] = {}; std::string what; }; // real: more than rounding or a cancelled drift
 struct Check { int first = 0, ticks = 0, real = 0; std::vector<Slip> slips; std::vector<uint32_t> at; Slip const* find(int tick) const { size_t q = size_t(tick - first); return tick >= first && q < at.size() && at[q] ? &slips[at[q] - 1] : nullptr; } };
-struct Level { World world; State start; bool twoPlayer = false; int endTick = 0; };
+struct Level { World world; State start; bool twoPlayer = false; int endTick = 0; int finish = 0; }; // finish: the tick the run completed the level, 0 if it did not; what stands behind the finish line kills nobody
 // How wide a window becomes when the input before it is made earlier or later, tried across that input's own window.
 struct Vary { std::vector<std::array<float, 2>> at; float across = 0; bool more = false, split = false; }; // {place in the earlier input's window, width here}; more: that window reached the search limit, split: it has other parts
 struct Report {

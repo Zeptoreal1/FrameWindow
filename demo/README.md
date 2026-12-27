@@ -14,3 +14,5 @@ The macro holds one input inside a frame, so *Frame style: Auto* shows parts of 
 Without Click Between Frames nobody can press inside a frame; the 0.25 then says how much room there is around the one frame that works.
 
 Made by `tools/dev/make_demo.cpp` and `tools/dev/pack_level.py`. Checked in simulation, not in the game.
+
+Other levels: `parallax` (a whole level with every kind of gameplay), `parallax-buffed` (the same one with nothing over a frame) and `same-room` (a memory level).

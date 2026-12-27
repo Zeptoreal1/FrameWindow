@@ -63,7 +63,7 @@ inline Help help(Id id, Page page, int arg = 0) {
     case OptDrift: return {"Drift-proof playback", "Compares playback with the recording every 4 steps and cancels tiny differences. Keep it <cg>on</c>.\nIt never saves a failed run: differences over 4 units are reported with percent and tick. No noclip is used."};
     case OptFrames: return {"Frame style", "<cg>Whole frames</c>: what vanilla allows, 240 a second.\n<cp>Sub-frame</c>: for Click Between Frames. More work for the phone.\n<cy>Auto</c> picks for you, and is recommended."};
     case SizeMinus: return {"Smaller markers", "Makes rings and numbers smaller, down to 50%. Good for crowded parts."};
-    case RateMinus: case RatePlus: return {"Simulate FPS", "How the run looks to a game or screen that takes inputs <cg>once per frame</c> at this rate: counts windows <cp>shorter than one frame</c>, which can be missed however well you time them.\n<cy>Auto</c> uses your phone's rate. Precision stays the same."};
+    case RateMinus: case RatePlus: return {"Simulate FPS", "The counter, the numbers and swift clicks count in frames <cg>of this rate</c>. A window <cp>under one frame</c> can be missed however well you time it.\n<cy>240</c> is one physics step, what NaNDL and most lists count in. Precision always uses that."};
     case SizePlus: return {"Bigger markers", "Makes rings and numbers bigger, up to 250%. Good on small screens."};
     case More: return {"More settings", "Sounds, search range, accuracy limits, the NaNDL formula and replay speed. Each has its own description."};
     }

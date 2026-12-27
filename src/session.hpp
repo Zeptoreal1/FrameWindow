@@ -56,7 +56,7 @@ struct Session {
     int levelKey = 0; std::string levelName;
     // snapshot of the game's objects
     analysis::Level base; std::vector<GameObject*> source; std::unordered_map<int, size_t> index;
-    std::vector<sim::Event> events; std::vector<macro::Fix> fixes; std::vector<macro::Pick> picks; uint64_t seed = 0; int length = 0; bool complete = false; std::map<int, std::string> notes; std::string macroName, macroFile; bool hasFrac = false, lastFine = false, small = false, easy = false, half = false; // half: some window is half a frame or less, small: every window is under two frames, easy: none is under nine
+    std::vector<sim::Event> events; std::vector<macro::Fix> fixes; std::vector<macro::Pick> picks; uint64_t seed = 0; int length = 0; bool complete = false; std::map<int, std::string> notes; std::string macroName, macroFile; bool hasFrac = false, lastFine = false, small = false, easy = false, half = false, least = false; // least: none is over half a frame, half: some window is half a frame or less, small: every window is under two frames, easy: none is under nine
     std::shared_ptr<std::vector<sim::State>> trace; int traceEnd = 0; std::vector<sim::Track> tracks; std::unordered_map<uint32_t, int> trackOf; // by object id
     Outcome result; Kind mode = Kind::Precise; bool goalOn = false; analysis::Goal goal{}; int goalTicks = 6;
     double x0 = -1e9, x1 = 1e9; uint64_t gen = 0; int version = 0; bool stale = false;
@@ -67,7 +67,7 @@ struct Session {
     void analyse(int delayMs = 0, int advise = 0, bool fresh = false);
     void saw(std::vector<sim::Exit> exits, std::vector<sim::Timed> timed); // what a recorded run met: teleport exits and triggers set off by others
     void tick(); // collects worker output
-    void take(Outcome r); void setFrac(); void like(Session const& o) { small = o.small; easy = o.easy; half = o.half; lastFine = o.lastFine; } Windows measured; uint64_t measuredKey = 0; void keep(std::vector<analysis::Window> const& w); void findMeasured(std::vector<sim::Event> const& ev); int edits = 0; // edits: how often the level has changed under these results
+    void judge(); static void units(); void take(Outcome r); void setFrac(); void like(Session const& o) { small = o.small; easy = o.easy; half = o.half; least = o.least; lastFine = o.lastFine; } Windows measured; uint64_t measuredKey = 0; void keep(std::vector<analysis::Window> const& w); void findMeasured(std::vector<sim::Event> const& ev); int edits = 0; // edits: how often the level has changed under these results
     layout::Style wanted() const; // the style before looking at the numbers
     void use(macro::Macro const& m, std::string const& file); // inputs only; a recorded path can be attached afterwards
     layout::Style style() const;                              // whole 240 FPS frames, or sub-frame for click-between-frames
