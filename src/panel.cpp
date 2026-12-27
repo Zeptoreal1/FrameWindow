@@ -4,7 +4,7 @@
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <Geode/utils/async.hpp>
-#include "autobeat.hpp"
+#include "beat.hpp"
 using namespace geode::prelude;
 using ui::Id; using ui::Look; using ui::Page;
 
@@ -96,16 +96,19 @@ ui::Model Panel::model() {
     return m;
 }
 void Panel::rebuild() {
-    auto& s = Session::get(); m_seen = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); m_changed = false; m_items = ui::build(model()); m_body->removeAllChildren(); m_front->removeAllChildren(); m_menu->removeAllChildren(); m_bars.clear();
+    auto& s = Session::get(); m_seen = fmt::format("{} {} {} {}", s.version, Worker::get().busy(), Recorder::get().active(), Deep::get().running() ? int(Deep::get().progress() * 100) : -1); m_changed = false; m_items = ui::build(model()); paint(m_items, m_body, m_front, m_menu, m_bars, this, menu_selector(Panel::onPress));
+}
+void paint(std::vector<ui::Item> const& items, CCNode* body, CCNode* front, CCMenu* menu, std::vector<std::pair<CCNode*, float>>& bars, CCObject* target, SEL_MenuHandler press) {
+    body->removeAllChildren(); front->removeAllChildren(); menu->removeAllChildren(); bars.clear();
     auto text = [](std::string const& t, float x, float y, float w, float k, ui::Align a, ccColor3B c, char const* font) { auto l = CCLabelBMFont::create(t.c_str(), font); l->setScale(k); l->limitLabelWidth(w, k, 0.05f); l->setAnchorPoint({a == ui::Align::Left ? 0 : a == ui::Align::Right ? 1 : .5f, .5f}); l->setPosition({x, y + 0.5f}); l->setColor(c); return l; };
     auto slab = [](char const* img, float w, float h, float k) { auto b = NineSlice::create(img); b->setScale(k); b->setContentSize({w / k, h / k}); return b; };
-    for (size_t i = 0; i < m_items.size(); i++) {
-        auto& it = m_items[i]; CCNode* face = nullptr; ccColor3B white{255, 255, 255};
+    for (size_t i = 0; i < items.size(); i++) {
+        auto& it = items[i]; CCNode* face = nullptr; ccColor3B white{255, 255, 255};
         switch (it.kind) {
-        case ui::Kind::Box: { auto b = slab("square02b_001.png", it.w, it.h, 0.5f); b->setColor({0, 0, 0}); b->setOpacity(85); b->setPosition({it.x, it.y}); m_body->addChild(b); break; }
-        case ui::Kind::Text: { bool gold = it.look == Look::Gold; ccColor3B c = it.look == Look::Soft ? ccColor3B{190, 205, 235} : it.look == Look::Custom ? ccColor3B{it.c.r, it.c.g, it.c.b} : white; m_front->addChild(text(it.s, it.x, it.y, it.w, it.scale, it.align, c, gold ? "goldFont.fnt" : "bigFont.fnt")); break; }
+        case ui::Kind::Box: { auto b = slab("square02b_001.png", it.w, it.h, 0.5f); b->setColor({0, 0, 0}); b->setOpacity(85); b->setPosition({it.x, it.y}); body->addChild(b); break; }
+        case ui::Kind::Text: { bool gold = it.look == Look::Gold; ccColor3B c = it.look == Look::Soft ? ccColor3B{190, 205, 235} : it.look == Look::Custom ? ccColor3B{it.c.r, it.c.g, it.c.b} : white; front->addChild(text(it.s, it.x, it.y, it.w, it.scale, it.align, c, gold ? "goldFont.fnt" : "bigFont.fnt")); break; }
         case ui::Kind::Bar: {
-            auto back = CCLayerColor::create({0, 0, 0, 90}, it.w, it.h); back->setPosition({it.x - it.w / 2, it.y - it.h / 2}); m_body->addChild(back, 1); auto f = CCLayerColor::create({it.c.r, it.c.g, it.c.b, 255}, 1, it.h); if (it.arg == 0) f->setColor({120, 255, 120}); f->ignoreAnchorPointForPosition(false); f->setAnchorPoint({0, 0}); f->setPosition(back->getPosition()); f->setScaleX(it.w * std::max(it.arg ? 0.f : .01f, it.scale)); m_body->addChild(f, 2); if (it.arg == 0) m_bars.push_back({f, it.w}); break; }
+            auto back = CCLayerColor::create({0, 0, 0, 90}, it.w, it.h); back->setPosition({it.x - it.w / 2, it.y - it.h / 2}); body->addChild(back, 1); auto f = CCLayerColor::create({it.c.r, it.c.g, it.c.b, 255}, 1, it.h); if (it.arg == 0) f->setColor({120, 255, 120}); f->ignoreAnchorPointForPosition(false); f->setAnchorPoint({0, 0}); f->setPosition(back->getPosition()); f->setScaleX(it.w * std::max(it.arg ? 0.f : .01f, it.scale)); body->addChild(f, 2); if (it.arg == 0) bars.push_back({f, it.w}); break; }
         case ui::Kind::Button: {
             char const* img = it.look == Look::Green ? "GJ_button_01.png" : it.look == Look::Blue ? "GJ_button_02.png" : it.look == Look::Red ? "GJ_button_06.png" : it.look == Look::Dark ? "GJ_button_05.png" : "GJ_button_04.png";
             face = CCNode::create(); face->setContentSize({it.w, it.h}); auto b = slab(img, it.w, it.h, 0.6f); b->setPosition({it.w / 2, it.h / 2}); face->addChild(b); face->addChild(text(it.s, it.w / 2, it.h / 2 + 0.5f, it.w - 8, it.scale, ui::Align::Centre, white, "bigFont.fnt"), 1); break; }
@@ -113,7 +116,7 @@ void Panel::rebuild() {
             face = CCNode::create(); face->setContentSize({it.w, it.h}); if (auto c = CCSprite::createWithSpriteFrameName(it.on ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png")) { c->setScale(18 / c->getContentHeight()); c->setPosition({10, it.h / 2}); face->addChild(c); } face->addChild(text(it.s, 23, it.h / 2, it.w - 24, it.scale, ui::Align::Left, white, "bigFont.fnt")); break; }
         case ui::Kind::Row: { face = CCNode::create(); face->setContentSize({it.w, it.h}); auto c = CCLayerColor::create(it.on ? ccColor4B{70, 190, 90, 120} : ccColor4B{255, 255, 255, GLubyte(it.arg % 2 ? 16 : 28)}, it.w, it.h); face->addChild(c); break; }
         }
-        if (face) { auto b = CCMenuItemSpriteExtra::create(face, this, menu_selector(Panel::onPress)); b->m_scaleMultiplier = it.kind == ui::Kind::Row ? 1.f : 1.08f; b->setTag(int(i)); b->setPosition({it.x, it.y}); (it.kind == ui::Kind::Row ? m_menu->addChild(b, -1) : m_menu->addChild(b)); }
+        if (face) { auto b = CCMenuItemSpriteExtra::create(face, target, press); b->m_scaleMultiplier = it.kind == ui::Kind::Row ? 1.f : 1.08f; b->setTag(int(i)); b->setPosition({it.x, it.y}); (it.kind == ui::Kind::Row ? menu->addChild(b, -1) : menu->addChild(b)); }
     }
 }
 void Panel::onPress(CCObject* o) { size_t i = size_t(o->getTag()); if (i < m_items.size()) { auto it = m_items[i]; m_changed = true; act(it.id, it.arg); } }
@@ -138,7 +141,7 @@ void Panel::act(Id id, int arg) {
         if (x) { s.use(*x, m_file); run(Command::Analyse, x); } else if (s.trace && !m_layer->m_isEditor) s.analyse(0, 0, true); else run(Command::Analyse);
         break; }
     case Id::CancelPick: break;
-    case Id::AutoBeat: if (autobeat::ask(m_layer->m_level)) { m_file = lib.list().front().file; m_listPage = 0; } break;
+    case Id::AutoBeat: if (AutoBeat::get().ask(m_layer->m_level)) { m_file = lib.list().front().file; m_listPage = 0; } break;
     case Id::Instant: flip("instant-checkpoints"); break; case Id::AutoSend: flip("auto-send"); break;
     case Id::PagePrev: m_listPage--; break; case Id::PageNext: m_listPage++; break;
     case Id::PickRow: if (m_page == Page::Macros) { if (arg < int(m_rowFiles.size())) m_file = m_rowFiles[arg]; } else m_input = m_listPage * ui::kRows + arg; break;

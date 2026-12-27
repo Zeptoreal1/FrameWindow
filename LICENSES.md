@@ -118,4 +118,4 @@ subject to the above copyright notices and this permission notice being included
 copies or substantial portions of the Software.
 ```
 
-*Auto beat* reads files written by [gdsolver](https://github.com/gdsolver/gdsolver) (licence above). The mod itself is not included.
+*Auto beat* is [gdsolver](https://github.com/gdsolver/gdsolver) v0.10.0 (licence above and in `gdsolver/LICENSE`), compiled in from `gdsolver/`. Changed for this mod: its play menu, main menu hook, updater, keys and overlay are gone; `src/mod/hairline.hpp` and `src/mod/host.cpp` were added; the few other changes, most of them marked "Hairline", connect the two and rename fields the game bindings renamed. Its level data and solutions are not included.

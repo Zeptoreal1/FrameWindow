@@ -12,7 +12,8 @@ enum Id { None, TabResults, TabMacros, TabGoal, TabOptions, Record, Stop, Import
     AutoBeat, PickRow, PagePrev, PageNext, Play, AnalyseRow, Edit, Rename, Duplicate, ExportRow, Delete,
     Back, Save, Minus10, Minus1, Plus1, Plus10, Flip, Add, DelInput, Note, SetEnd, Rerecord,
     Flag, GoalMinus, GoalPlus, Section, Suggest, Apply, ImportLevel,
-    OptMarkers, OptCounter, OptComments, OptFuture, OptFree, OptFrames, SizeMinus, SizePlus, OptDrift, RateMinus, RatePlus, More };
+    OptMarkers, OptCounter, OptComments, OptFuture, OptFree, OptFrames, SizeMinus, SizePlus, OptDrift, RateMinus, RatePlus, More,
+    BeatHide, BeatStop, BeatLeave, BeatOpen, BeatPlay, BeatClose };
 struct Item { Kind kind; Id id = None; int arg = 0; float x, y, w, h; std::string s; Look look = Look::White; float scale = 0.4f; Align align = Align::Centre; layout::Rgb c{255, 255, 255}; bool on = false; };
 enum class Page { Results, Macros, Edit, Goal, Options };
 struct Row { std::string left, right; bool on = false, dim = false; bool button = false; };
@@ -111,6 +112,46 @@ inline std::vector<Item> build(Model const& m) {
         text(m.rate, kW - 108, 66, 176, 0.28f, Align::Centre); text("Hold any button for help", kW - 108, 53, 176, 0.24f, Align::Centre, Look::Soft); btn(More, "More settings", kW - 108, 34, 170, 22, Look::Grey); break;
     }
     return o;
+}
+
+// ---- Auto beat: the page shown while a level is being solved, and the card that stays over the menus when it is hidden.
+struct Beat {
+    enum class Is { Working, Beaten, Stuck } is = Is::Working;
+    std::string level, note; float done = 0, step = 0; int round = 0; double seconds = 0, left = 0, offer = 20; bool searching = false, section = false, keeps = true; /* a level with a number: its best run is on file, so it can go on later */ std::string phase;
+};
+// What the solver calls its phases, in words for somebody who only wants the level beaten.
+inline char const* beatStep(Beat const& b) {
+    auto has = [&](char const* s) { return b.phase.find(s) != std::string::npos; };
+    if (has("showing") || has("replaying the solution")) return "Playing the finished run"; if (b.section) return "Trying a hard part in the game itself"; if (has("watching") || has("moving geometry") || has("pressing each button") || has("starting row")) return "Watching how the level moves";
+    if (b.searching) return b.round ? "Getting past the last death" : "Looking for a route"; if (has("copy") || has("piece") || has("scene")) return "Preparing the level"; return "Testing the route in the game";
+}
+inline std::string beatClock(double s) { int n = int(std::max(0., s)), h = n / 3600, m = n / 60 % 60; char t[32]; if (h) std::snprintf(t, sizeof t, "%d:%02d:%02d", h, m, n % 60); else std::snprintf(t, sizeof t, "%d:%02d", m, n % 60); return t; }
+inline std::string beatPercent(float v) { char t[16]; float p = std::clamp(v, 0.f, 1.f) * 100; std::snprintf(t, sizeof t, "%d%%", p >= 100 ? 100 : std::min(99, int(p))); return t; }
+struct Maker {
+    std::vector<Item> o;
+    void box(float x, float y, float w, float h) { o.push_back({Kind::Box, None, 0, x, y, w, h}); }
+    void btn(Id id, char const* t, float x, float y, float w, float h, Look k, float s) { Item i{Kind::Button, id, 0, x, y, w, h, t, k}; i.scale = s; o.push_back(i); }
+    void text(std::string t, float x, float y, float w, float k, Align a = Align::Centre, Look c = Look::White) { o.push_back({Kind::Text, None, 0, x, y, w, 32 * k, std::move(t), c, k, a}); }
+    void bar(float x, float y, float w, float h, float v, bool blue = false) { Item i{Kind::Bar, None, blue ? 1 : 0, x, y, w, h}; i.scale = std::clamp(v, 0.f, 1.f); if (blue) i.c = {90, 190, 255}; o.push_back(i); }
+};
+inline std::vector<Item> beatPage(Beat const& b) { // kW x kH, like the panel
+    Maker m; constexpr float mid = kW / 2, W = kW - 24; m.text(b.level, mid, 234, 380, 0.5f, Align::Centre, Look::White);
+    if (b.is == Beat::Is::Stuck) {
+        m.box(mid, 138, W, 160); m.text("No way through yet", mid, 192, 360, 0.7f, Align::Centre, Look::Gold); m.text("It got to " + beatPercent(b.done), mid, 160, 360, 0.55f); m.bar(mid, 136, 320, 10, b.done);
+        m.text(b.keeps ? "Its best run is kept. Start Auto beat again" : "Your own levels start over every time.", mid, 106, 370, 0.36f, Align::Centre, Look::Soft); m.text(b.keeps ? "and it goes on from there." : "Upload one to be able to go on later.", mid, 90, 370, 0.36f, Align::Centre, Look::Soft); m.btn(BeatLeave, "Leave", mid, 30, 180, 36, Look::Green, 0.6f); return m.o;
+    }
+    m.box(mid, 168, W, 96); m.text(beatPercent(b.done), mid, 184, 200, 1.15f, Align::Centre, Look::Gold); m.text("of the level beaten", mid, 158, 300, 0.34f, Align::Centre, Look::Soft); m.bar(mid, 136, 340, 12, b.done);
+    m.box(mid, 87, W, 54); m.text(beatStep(b), 28, 98, 300, 0.4f, Align::Left); m.text(b.searching || b.section ? beatPercent(b.step) : "", kW - 28, 98, 60, 0.36f, Align::Right, Look::Soft); m.bar(mid, 82, W - 32, 5, b.searching || b.section ? b.step : 1, true);
+    m.text(b.round ? "Try " + std::to_string(b.round + 1) : "First try", 28, 69, 150, 0.3f, Align::Left, Look::Soft); m.text(beatClock(b.seconds), kW - 28, 69, 100, 0.3f, Align::Right, Look::Soft);
+    m.btn(BeatHide, "Do something else", 150, 37, 270, 34, Look::Green, 0.55f); m.btn(BeatStop, "Stop", 350, 37, 108, 34, Look::Red, 0.55f); m.text("It goes on while you use the menus, and tells you when it is done", mid, 11, 396, 0.27f, Align::Centre, Look::Soft); return m.o;
+}
+inline constexpr float kStripW = 250, kStripH = 28;
+inline std::vector<Item> beatStrip(Beat const&) { Maker m; m.box(kStripW / 2, kStripH / 2, kStripW, kStripH); m.text("Auto beat: the finished run", 10, 14, 160, 0.34f, Align::Left, Look::Gold); m.btn(BeatLeave, "Leave", 216, 14, 56, 20, Look::Grey, 0.36f); return m.o; } // while the run it found is played
+inline constexpr float kBeatW = 184, kBeatH = 54;
+inline std::vector<Item> beatCard(Beat const& b) { // kBeatW x kBeatH, top left
+    Maker m; bool work = b.is == Beat::Is::Working; m.text(work ? "Auto beat " + beatPercent(b.done) : b.is == Beat::Is::Beaten ? "Level beaten" : "Stopped at " + beatPercent(b.done), 8, 43, 104, 0.46f, Align::Left, Look::Gold); m.text(b.level, 8, 28, 104, 0.32f, Align::Left);
+    m.text(work ? beatStep(b) : b.note, 8, 16, work ? 104 : 104, 0.26f, Align::Left, Look::Soft); m.btn(work ? BeatOpen : b.is == Beat::Is::Beaten ? BeatPlay : BeatOpen, work ? "Open" : b.is == Beat::Is::Beaten ? "Play?" : b.keeps ? "Go on" : "Again", 142, 30, 52, 24, b.is == Beat::Is::Beaten ? Look::Green : Look::Blue, 0.4f);
+    m.btn(BeatClose, "X", 175, 45, 13, 13, Look::Red, 0.28f); float w = work ? 168.f : 148.f; m.bar(8 + w / 2, 6, w, 4, work ? b.done : float(b.left / std::max(1., b.offer))); if (!work) m.text(std::to_string(int(std::ceil(b.left))), 168, 7, 20, 0.28f); return m.o;
 }
 
 // Finds room for a w x h button near (x, y): the closest spot that is on screen and touches nothing already there.

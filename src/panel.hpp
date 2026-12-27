@@ -19,6 +19,8 @@ protected:
     cocos2d::CCMenu* m_menu = nullptr; std::vector<std::pair<cocos2d::CCNode*, float>> m_bars;
     std::string m_file, m_seen; int m_listPage = 0, m_input = -1, m_end = 1 << 30; macro::Macro m_edit; std::string m_editFile; bool m_dirty = false, m_changed = true; int m_choose = 0; /* Analyse is asking how precise: 1 for the run that is loaded, 2 for the macro picked in the list */ std::vector<std::string> m_rowFiles;
 };
+// Turns a described page into nodes: boxes and bars in body, words in front, buttons in the menu (their tag is the item).
+void paint(std::vector<ui::Item> const& items, cocos2d::CCNode* body, cocos2d::CCNode* front, cocos2d::CCMenu* menu, std::vector<std::pair<cocos2d::CCNode*, float>>& bars, cocos2d::CCObject* target, cocos2d::SEL_MenuHandler press);
 // A finger resting on one of the menu's buttons for half a second: returns that button once, and its press is dropped.
 CCMenuItemSpriteExtra* longPress(cocos2d::CCMenu* m, float& held, float dt);
 void explain(ui::Help const& h);

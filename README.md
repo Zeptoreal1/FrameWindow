@@ -21,8 +21,11 @@ Install `dist/local.nan-precision.geode` through Geode (needs `geode.node-ids`).
   windows are then the game's and not a simulation's. It runs as fast as the phone can with the level hidden, and takes minutes.
   Pause stops it and keeps the finished inputs; the results are saved and come back when the same run is analysed again.
   Switch other bots, noclip and speedhacks off for it.
-- **Auto beat** (Macros page): fetches the run that [GD Solver](https://github.com/gdsolver/gdsolver) found for this level. That is a
-  separate mod which beats levels by itself: install it, press the level's play button, *Solve*, *Start*. 64-bit only, no platformer.
+- **Auto beat** (Macros page): finds a run through the level by itself and adds it to your macros. The solver is
+  [GD Solver](https://github.com/gdsolver/gdsolver) (MIT), built in; no second mod is needed. It works in the background while you use the
+  menus: a card top left shows how far it is and offers **Play?** when the level is beaten. Opening a level or the editor stops it, and it
+  goes on from its best run later (levels with an ID only). The game is silent while it works. 64-bit only, not for platformer levels;
+  hard levels can take hours and some are not beaten.
 - **MAX:** the furthest search, on a thread of its own at low priority. Quick numbers
   come first; go on playing or leave the level meanwhile. When it is done a card comes up top left with **Play?** and 20 seconds on
   the clock. During an attempt the card only shows for a moment and the clock waits until you pause. If you let it run out, the

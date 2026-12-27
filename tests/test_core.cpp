@@ -342,8 +342,25 @@ static void panel() { // every page, with the longest text it can meet
             for (size_t b = a + 1; b < o.size(); b++) { auto K = [](Item const& i) { return i.kind == ui::Kind::Box ? 0 : i.kind == ui::Kind::Row ? 1 : 2; }; if (K(o[a]) != 2 || K(o[b]) != 2) continue; auto q = rect(o[b]); q.w -= .5f; q.h -= .5f; CHECK(!overlap(r, q), "page %d: '%s' overlaps '%s'", int(m.page), o[a].s.c_str(), o[b].s.c_str()); }
         }
     }
+    { // Auto beat: the page, the strip and the card, with the longest text they can meet
+        int seen = 0; char const* phases[] = {"solving on the level itself", "verifying the first plan in the game", "watching the level run itself, to see what moves", "recording the moving geometry to the end of the level", "taking the game's starting row of a two-player level", "solving the next piece", "replaying the solution", ""};
+        for (int v = 0; v < 192; v++) {
+            Beat b; b.is = Beat::Is(v % 3); b.level = "Sonic Wave Infinity X"; b.note = v % 3 == 1 ? "It is in your macros" : "Its best run is kept"; b.done = v & 1 ? 1 : .999f; b.step = v & 2 ? 1 : .5f; b.round = v & 4 ? 12345 : 0; b.seconds = v & 8 ? 359999 : 5; b.left = 20; b.searching = v & 16; b.section = v & 32; b.keeps = v % 5; b.phase = phases[v / 3 % 8];
+            struct Sheet { std::vector<Item> o; float w, h, top; }; for (auto& s : {Sheet{beatPage(b), kW, kH, kH - 34}, Sheet{beatStrip(b), kStripW, kStripH, kStripH}, Sheet{beatCard(b), kBeatW, kBeatH, kBeatH}}) {
+                auto rect = [](Item const& i) { float x = i.x; if (i.kind == ui::Kind::Text) x += i.align == Align::Left ? i.w / 2 : i.align == Align::Right ? -i.w / 2 : 0; return Rect{x, i.y, i.w, i.h}; }; seen++;
+                for (size_t a = 0; a < s.o.size(); a++) {
+                    auto& i = s.o[a]; auto r = rect(i); CHECK(r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= s.w && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= s.top, "auto beat: '%s' leaves its sheet", i.s.c_str());
+                    if (i.kind == ui::Kind::Button || i.kind == ui::Kind::Text) { double room = r.w - (i.kind == ui::Kind::Button ? 8 : 0), k = room / (i.s.size() * 15.5 * i.scale + 1e-3); CHECK(k > .55, "auto beat: '%s' would shrink to %.0f%%", i.s.c_str(), k * 100); }
+                    for (size_t c = a + 1; c < s.o.size(); c++) if (i.kind != ui::Kind::Box && s.o[c].kind != ui::Kind::Box) { auto q = rect(s.o[c]); q.w -= .5f; q.h -= .5f; CHECK(!overlap(r, q), "auto beat: '%s' overlaps '%s'", i.s.c_str(), s.o[c].s.c_str()); }
+                }
+            }
+        }
+        auto step = [](char const* p, bool search, bool section) { Beat b; b.phase = p; b.searching = search; b.section = section; return std::string(beatStep(b)); };
+        CHECK(step("dp search", true, false) == "Looking for a route" && step("verifying the first plan in the game", false, false) == "Testing the route in the game" && step("secsolve", false, true) == "Trying a hard part in the game itself" && step("solving the next piece", false, false) == "Preparing the level", "steps in plain words");
+        CHECK(beatPercent(.999f) == "99%" && beatPercent(1) == "100%" && beatPercent(-1) == "0%" && beatClock(3725) == "1:02:05" && beatClock(65) == "1:05", "percent and clock"); std::printf("  %d Auto beat sheets laid out\n", seen);
+    }
     { // every control explains itself, in text that fits the game's message box
-        int told = 0; size_t longest = 0; for (int id = 1; id <= int(ui::More); id++) { auto h = ui::help(ui::Id(id), Page::Results); told += *h.title && *h.text; longest = std::max(longest, std::strlen(h.text)); CHECK(*h.title && std::strlen(h.text) > 40 && std::strlen(h.text) < 330, "control %d has no usable description", id); int open = 0; for (auto c = h.text; *c; c++) open += *c == '<' ? (c[1] == '/' ? -1 : 1) : 0; CHECK(open == 0, "control %d: colour tag left open", id); } std::printf("  %d controls described, longest text %zu characters\n", told, longest);
+        int told = 0; size_t longest = 0; for (int id = 1; id <= int(ui::BeatClose); id++) { auto h = ui::help(ui::Id(id), Page::Results); told += *h.title && *h.text; longest = std::max(longest, std::strlen(h.text)); CHECK(*h.title && std::strlen(h.text) > 40 && std::strlen(h.text) < 330, "control %d has no usable description", id); int open = 0; for (auto c = h.text; *c; c++) open += *c == '<' ? (c[1] == '/' ? -1 : 1) : 0; CHECK(open == 0, "control %d: colour tag left open", id); } std::printf("  %d controls described, longest text %zu characters\n", told, longest);
         // half-frame rows: only when every counted window is under two frames
         using analysis::Window; using layout::Style; auto w = [](double lo, double hi, int ticks) { Window v; v.analysed = true; v.main = 0; v.parts = {{0, ticks - 1, lo, hi, true}}; return v; };
         std::vector<Window> all{w(0, .3, 1), w(0, .5, 1), w(0, .8, 1), w(0, 1.4, 2), w(0, 1.9, 2)}; CHECK(layout::tight(all), "a level of 0 and 1 frame timings"); int want[] = {0, 0, 1, 2, 3}; for (int i = 0; i < 5; i++) CHECK(layout::rowOf(all[i], Style::Tight) == want[i], "window %d in row %d", i, layout::rowOf(all[i], Style::Tight));

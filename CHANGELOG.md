@@ -1,3 +1,19 @@
+# v0.8.0-beta.1
+
+Compiled for GD 2.2091 / Geode 6.2.0. This version was not run in the real game.
+
+## Added
+- **Auto beat is built in.** [GD Solver](https://github.com/gdsolver/gdsolver) (MIT) is part of the mod now. Remove the separate GD Solver
+  mod: the two do not work side by side. 64-bit only.
+- **It works in the background.** *Do something else* takes the level off the screen and brings the main menu, while the solver goes on. A card
+  top left shows how far it is; *Open* goes back to it. When the level is beaten the card offers *Play?* for 20 seconds.
+- A page of its own while it works: how much of the level is beaten, what it is doing in plain words, tries and time.
+- The run it finds goes straight into the macros, also for levels of your own.
+
+## Limits
+- Opening a level or the editor stops it. For levels with an ID it goes on from the best run next time.
+- The game is silent while it works, and switching between parts of a level can make the menus stutter for a moment.
+
 # v0.7.0-beta.1
 
 Compiled for GD 2.2091 / Geode 6.2.0. This version was tested in simulation only.

@@ -8,6 +8,7 @@ public:
     void start(Job j, Session const& s, GJGameLevel* level);
     void stop();
     bool running() const { return m_running; }
+    bool cardUp() const { return m_card && m_card->isVisible(); }
     float progress() const { return m_out.progress; }
     std::string const& name() const { return m_name; }
     bool working(Session const& s, GJGameLevel* l) const { return m_running && sameLevel(l) && m_kept.events == s.events && m_kept.edits == s.edits; } // on this very run
